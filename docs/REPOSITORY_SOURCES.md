@@ -15,7 +15,7 @@ Repository: `JovieInc/ci`
 
 A changed fingerprint requires review of its related documentation; it does not prove prose is accurate.
 
-- `.github/workflows/dependabot-auto-merge.yml` — Local manifest or workflow; review related instructions when changed (SHA-256 `af709cade667ccd71e63a9e5bdffd4ebed95894e6b3703165f7d4a1461d2871c`)
+- `.github/workflows/dependabot-auto-merge.yml` — Local manifest or workflow; review related instructions when changed (SHA-256 `4df0d149bf834ed3dab0d463a2ca7ecb1a831ce12ff33166bbc6c6ef558523ce`)
 - `.github/workflows/documentation-tool.yml` — Local manifest or workflow; review related instructions when changed (SHA-256 `570a94f939d5d8ed945e874e6af8f1503b42ad112563935595ae40ad0af10465`)
 - `.github/workflows/repository-docs-shadow.yml` — Nonblocking parity qualification (SHA-256 `2fb579155a773cbbcc6e6f11237dacbff79358261e4cf21b17dc12ee7906cc2e`)
 
