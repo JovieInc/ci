@@ -26,6 +26,14 @@ on:
         required: false
         type: boolean
         default: false
+      auto_merge_method:
+        description: >-
+          When set (squash, merge or rebase), arm native auto-merge on safe bumps
+          with this method. Empty (default) keeps label-only admission unless
+          arm_auto_merge is true (squash).
+        required: false
+        type: string
+        default: ''
       compat_label:
         description: Label that routes majors and 0.x minors to the agent compatibility lane.
         required: false
@@ -79,12 +87,9 @@ jobs:
       - name: Classify bump
         id: tier
         env:
-          # Every dependency in the PR, so a grouped PR is only as safe as its riskiest bump.
           DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
           set -euo pipefail
-          # safe: every bump is a patch, or a minor of a 1.x+ package. Anything else
-          # (major, 0.x minor, unknown type) goes to the compatibility lane.
           tier="$(jq -r '
             def major: (. // "" | tostring | ltrimstr("v") | split(".")[0]);
             [ .[] | if .updateType == "version-update:semver-patch" then "safe"
@@ -110,11 +115,17 @@ jobs:
           done
 
       - name: Arm auto-merge on green
-        if: steps.tier.outputs.tier == 'safe' && inputs.arm_auto_merge
+        if: steps.tier.outputs.tier == 'safe' && (inputs.arm_auto_merge || inputs.auto_merge_method != '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          METHOD: ${{ inputs.auto_merge_method }}
+        run: |
+          set -euo pipefail
+          method="${METHOD:-squash}"
+          if [ -z "$METHOD" ]; then method=squash; fi
+          case "$method" in squash|merge|rebase) ;; *) echo "::error::auto_merge_method must be squash, merge or rebase (got '$method')"; exit 1 ;; esac
+          gh pr merge --auto "--$method" "$PR_URL" || echo "::warning::auto-merge unavailable for $PR_URL (enable allow_auto_merge in repo settings)"
 
       - name: Hold major upgrades as gated drafts
         if: steps.tier.outputs.tier == 'major'
