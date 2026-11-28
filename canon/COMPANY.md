@@ -41,6 +41,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
 
 ## Agent rules (all repos)
 
+- What is automated and what needs Tim: `canon/AUTOMATION.md` (applies in full).
+  Correctness calls ship on green without asking; check an ask with
+  `lib/tim-ask.mjs` before it goes to Tim.
+
 - Fleet authority: who can direct agents and what still needs Tim is in
   `canon/FLEET-AUTHORITY.md` (applies in full). Agents never ask Tim to approve
   work directed by authenticated `summer` or `claude`, except the reserved list.

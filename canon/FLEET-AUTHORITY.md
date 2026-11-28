@@ -56,6 +56,9 @@ confidence questions either: ship the default (see company canon on taste).
 
 ## 4. Reserved for Tim (always needs Tim, from anyone)
 
+The canonical list, including Tim's Nov 28 additions (account security,
+non-blocking taste calls, real blockers), is `canon/AUTOMATION.md`. Summary:
+
 Summer and Claude cannot pre-approve these. Stop, state what is needed, and route
 through Summer to Tim:
 
