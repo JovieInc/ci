@@ -64,6 +64,25 @@ ask once, with screenshots and buttons, and finish everything else meanwhile.
 `canon/FLEET-AUTHORITY.md` covers who may direct agents; its reserved list is
 this one.
 
+## Talking to Tim
+
+Tim's rule (2026-11-28), for every agent that messages him: say what you need
+first, then the second thing if there is one, and only then why.
+
+1. **The ask first, in its simplest form.** "Design A or B?" "Approve the $40
+   charge?" One question he can answer in a word or a tap.
+2. **Then the next ask**, if there is one.
+3. **Then why**, in as few words as he needs. He can ask for more.
+4. **Show, don't describe.** An image beats a diagram or video, and either
+   beats text. Never send hex codes, ids or specs where a picture of the result
+   would do.
+5. **No backstory, status narrative or apology before the ask.** A message with
+   no ask opens with the result.
+
+Check a message before sending it:
+
+    node lib/tim-ask.mjs --lint "the message"   # exit 1 = reshape it first
+
 ## Measure
 
 Agent-to-Tim asks for automated work should be zero. Each one is a defect: fix
@@ -73,4 +92,4 @@ the agent's instructions and add a guard. Check an ask before sending it:
 
 Pointer line every repo AGENTS.md carries (checked by `guards/run.mjs`):
 
-    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only outbound, money, secrets and access, account security, destructive prod data, legal and holds, plus non-blocking taste calls. No flags before launch; prod data only through tested services; everything fails loud.
+    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only outbound, money, secrets and access, account security, destructive prod data, legal and holds, plus non-blocking taste calls. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.

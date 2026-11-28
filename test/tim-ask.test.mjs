@@ -67,3 +67,38 @@ test('every class in automation.json is named in AUTOMATION.md', () => {
   assert.match(doc, /Automation: JovieInc\/ci canon\/AUTOMATION\.md\./);
   assert.ok(canon.reserved.length >= 7 && canon.automated.length >= 6);
 });
+
+test('lintTimMessage: what he needs first, then why (Tim, 2026-11-28)', async () => {
+  const { lintTimMessage } = await import('../lib/tim-ask.mjs');
+  // Deliberate red: backstory before the ask, buried ask, hex codes.
+  assert.deepEqual(lintTimMessage("I'm so sorry, I don't know what happened. I was just trying to get to the table. I spilled the tray."), ['opens-with-backstory']);
+  assert.deepEqual(
+    lintTimMessage('The hero test ran overnight. Two variants were close. We think the darker one reads better. Design A or B?'),
+    ['ask-buried'],
+  );
+  assert.deepEqual(lintTimMessage('Blue or red for the button? We are thinking about #1E90FF.'), ['hex-code']);
+  assert.deepEqual(lintTimMessage('Context: the deploy failed twice. Should I roll back?'), ['opens-with-backstory']);
+  // Green: the ask first, then why.
+  for (const ok of [
+    'Bar rag. And another cosmopolitan for table 36.',
+    'Design A or B? A tested better on mobile.',
+    'Approve the $40 charge? It covers one month of the error tracker.',
+    'Shipped the signup fix. Signups work again on mobile.',
+    'Review issue #142 later today.',
+    'Background workers are down; should I restart them?',
+    'Contextual search shipped.',
+    'Sorryless is the new app name? Pick A or B.',
+  ]) assert.deepEqual(lintTimMessage(ok), [], ok);
+});
+
+test('tim-ask CLI --lint exits 1 on a buried ask', () => {
+  const run = (msg) => spawnSync(process.execPath, ['lib/tim-ask.mjs', '--lint', msg], { encoding: 'utf8' });
+  assert.equal(run('So, background first. Then more. Design A or B?').status, 1);
+  assert.equal(run('Design A or B?').status, 0);
+});
+
+test('AUTOMATION.md carries the Talking to Tim rule and its pointer clause', () => {
+  const doc = readFileSync('canon/AUTOMATION.md', 'utf8');
+  assert.match(doc, /## Talking to Tim/);
+  assert.match(doc, /Messages to Tim lead with what he needs, simplest question first, then why; images over text\./);
+});
