@@ -85,6 +85,9 @@ test('lintTimMessage: what he needs first, then why (Tim, 2026-11-28)', async ()
     'Approve the $40 charge? It covers one month of the error tracker.',
     'Shipped the signup fix. Signups work again on mobile.',
     'Review issue #142 later today.',
+    'Background workers are down; should I restart them?',
+    'Contextual search shipped.',
+    'Sorryless is the new app name? Pick A or B.',
   ]) assert.deepEqual(lintTimMessage(ok), [], ok);
 });
 
