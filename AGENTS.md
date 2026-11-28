@@ -23,3 +23,4 @@ sprawl, knip, jscpd). Rule semantics live in its header comment; policy lives in
 baseline that can shrink, never grow. Change a rule or policy here, with a deliberate-red fixture in its test.
 
 Company canon: JovieInc/ci canon/COMPANY.md (applies in full; this file is the repo delta).
+Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only outbound, money, secrets and access, account security, destructive prod data, legal and holds, plus non-blocking taste calls. No flags before launch; prod data only through tested services; everything fails loud.

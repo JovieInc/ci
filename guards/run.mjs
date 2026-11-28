@@ -7,6 +7,7 @@ import { run as size, scopeFor } from './size.mjs';
 import { checkMentions, DEFAULT_ALLOWLIST } from './mention.mjs';
 
 export const POINTER = 'JovieInc/ci canon/COMPANY.md';
+export const AUTOMATION_POINTER = 'JovieInc/ci canon/AUTOMATION.md';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fails = [];
 
@@ -51,6 +52,10 @@ const pdir = join(HERE, 'plugins');
 const registry = JSON.parse(readFileSync(join(HERE, '..', 'canon', 'guards.json'), 'utf8'));
 const modeOf = (id) => registry.guards.find((g) => g.id === id)?.mode ?? 'ratchet';
 const warnings = [...sizeWarnings];
+// agents-pointer (automation): shadow while consumers add the line (canon/AUTOMATION.md).
+if (existsSync('AGENTS.md') && !isLink('AGENTS.md') && !readFileSync('AGENTS.md', 'utf8').includes(AUTOMATION_POINTER)) {
+  warnings.push(`agents-pointer: AGENTS.md does not contain "${AUTOMATION_POINTER}" (see canon/AUTOMATION.md for the line)`);
+}
 for (const f of readdirSync(pdir).filter((x) => x.endsWith('.mjs'))) {
   const m = await import(pathToFileURL(join(pdir, f)).href);
   const r = await m.run({ cwd: '.', baselineDir: '.company-guards' });
