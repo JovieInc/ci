@@ -26,9 +26,10 @@ const automated = [
   ['Turn on two-factor for the Stripe account?', 'access-and-secrets'],
   ['Yes to delete the prod test accounts?', 'prod-data-with-backup'],
   ['Can you review the PR that adds a new API key?', 'pr-review'],
-  // Tim, 2026-11-29: tooling picks the frontier managed option; not his call.
+  // Tim, 2026-11-29: tooling picks the frontier option after a survey; not his call.
   ['Should we self-host Playwright or use a managed browser?', 'correctness-call'],
   ['Which tool should we use for browser tests?', 'correctness-call'],
+  ['Should we keep ESLint or switch to oxlint?', 'correctness-call'],
 ];
 
 // Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you."
@@ -124,5 +125,5 @@ test('AUTOMATION.md carries the Talking to Tim rule and its pointer clause', () 
 test('AUTOMATION.md carries the frontier tooling rule', () => {
   const doc = readFileSync('canon/AUTOMATION.md', 'utf8');
   assert.match(doc, /\*\*Tooling choices\.\*\*/);
-  assert.match(doc, /for tooling, ship the frontier managed option \(Vercel, Cloudflare, the field\) before self-hosting the classic\./);
+  assert.match(doc, /for tooling, survey what exists now and ship the frontier option when it beats the industry standard \(oxlint, Biome\)\./);
 });

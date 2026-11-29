@@ -66,7 +66,7 @@
         "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup|tool|tooling|framework|runner) should (i|we)\\b",
         "\\b(ok|okay|safe) to (ship|deploy) (the|this) fix\\b",
         "\\bshould (i|we) (ship|deploy) (the|this) fix\\b",
-        "^(?=.*\\b(tool|tooling|framework|runner|browser|playwright|puppeteer|selenium|cron|sandbox|oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new|self[- ]?host(ed)?|managed|hosted|frontier|classic)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
+        "^(?=.*\\b(tool|tooling|framework|runner|linter|lint|formatter|compiler|bundler|eslint|prettier|oxlint|biome|browser|playwright|puppeteer|selenium|cron|sandbox|oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new|self[- ]?host(ed)?|managed|hosted|frontier|classic|keep|switch|standard)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
         "\\bwhat would a frontier lab do\\b"
       ]
     },
