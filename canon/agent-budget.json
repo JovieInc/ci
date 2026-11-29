@@ -2,7 +2,7 @@
   "doc": "canon/AGENT-BUDGET.md",
   "lastTuned": "2026-11-29",
   "retune": { "everyDays": 30, "onModelRelease": true },
-  "restartFraction": 0.4,
+  "restartFraction": 0.7,
   "handoffMaxBytes": 8192,
   "defaultWeeklyShare": 0.15,
   "noopWakeShareFlag": 0.25,

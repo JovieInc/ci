@@ -58,3 +58,10 @@ The report flags `restart-from-notes`, `over-share-review`,
 `over-share-claimed`, `noop-wakes` and `no-outcome-metric`. It exits 2 only on
 a malformed snapshot, so a bad collector fails loud while a busy week never
 blocks work.
+
+## Tuning log
+
+- 2026-11-29: `restartFraction` 0.4 to 0.7. Measured: a session restarted from
+  its handoff starts at about half its window (250K to 270K of 500K) because
+  recent history is carried in, so restarting below 0.7 buys little. Per-step
+  re-reads and no-op wakes are the bigger lever.
