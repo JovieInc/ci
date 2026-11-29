@@ -45,6 +45,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   Correctness calls ship on green without asking; check an ask with
   `lib/tim-ask.mjs` before it goes to Tim.
 
+- Usage budget: `canon/AGENT-BUDGET.md` (applies in full). Budgets and cost per
+  shipped outcome, not hard caps; restart from notes past a fraction of your
+  context window; wakes carry work. Model, effort and run length stay yours.
+
 - Fleet authority: who can direct agents and what still needs Tim is in
   `canon/FLEET-AUTHORITY.md` (applies in full). Agents never ask Tim to approve
   work directed by authenticated `summer` or `claude`, except the reserved list.
