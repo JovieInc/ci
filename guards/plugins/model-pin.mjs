@@ -1,5 +1,5 @@
 // Every model tracks the latest of its family (canon/MODELS.md). A concrete,
-// versioned model id (claude-opus-5-5, gpt-6.1-sol, glm-5.3-flash, ...) lives
+// versioned model id (a provider family plus a version number) lives
 // only in the repo's one model map; anywhere else it is a hard-coded pin that
 // goes stale the day a newer model ships.
 //
