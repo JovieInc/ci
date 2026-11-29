@@ -49,6 +49,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   shipped outcome, not hard caps; restart from notes past a fraction of your
   context window; wakes carry work. Model, effort and run length stay yours.
 
+- Models: `canon/MODELS.md` (applies in full). Every model tracks the latest of
+  its family: name the family, keep concrete ids in the repo's one model map,
+  and let the bump job move it. Checked by the `model-pin` guard.
+
 - Fleet authority: who can direct agents and what still needs Tim is in
   `canon/FLEET-AUTHORITY.md` (applies in full). Agents never ask Tim to approve
   work directed by authenticated `summer` or `claude`, except the reserved list.
