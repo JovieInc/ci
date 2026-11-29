@@ -26,6 +26,9 @@ const automated = [
   ['Turn on two-factor for the Stripe account?', 'access-and-secrets'],
   ['Yes to delete the prod test accounts?', 'prod-data-with-backup'],
   ['Can you review the PR that adds a new API key?', 'pr-review'],
+  // Tim, 2026-11-29: tooling picks the frontier managed option; not his call.
+  ['Should we self-host Playwright or use a managed browser?', 'correctness-call'],
+  ['Which tool should we use for browser tests?', 'correctness-call'],
 ];
 
 // Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you."
@@ -38,6 +41,8 @@ const reserved = [
   // An either/or with no technical subject stays with Tim, not correctness-call.
   ['Should we use the new logo or the old one?', 'taste'],
   ['Should we add a new paid tier or stay on free?', 'taste'],
+  // A new paid plan for a tool is still spend.
+  ['Should we buy the Browserbase plan or self-host?', 'money'],
   // Reserved wins when an ask mixes both.
   ['Approve the $15 upgrade before I merge?', 'money'],
 ];
@@ -114,4 +119,10 @@ test('AUTOMATION.md carries the Talking to Tim rule and its pointer clause', () 
   const doc = readFileSync('canon/AUTOMATION.md', 'utf8');
   assert.match(doc, /## Talking to Tim/);
   assert.match(doc, /Messages to Tim lead with what he needs, simplest question first, then why; images over text\./);
+});
+
+test('AUTOMATION.md carries the frontier tooling rule', () => {
+  const doc = readFileSync('canon/AUTOMATION.md', 'utf8');
+  assert.match(doc, /\*\*Tooling choices\.\*\*/);
+  assert.match(doc, /for tooling, ship the frontier managed option \(Vercel, Cloudflare, the field\) before self-hosting the classic\./);
 });

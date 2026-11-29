@@ -19,6 +19,15 @@ check it out."
   words (2026-11-29): "what would a frontier lab do? is there any reason for us
   not to do it that way? if no go with that." Standing rule: "Ship correctness
   fixes to Jovie".
+- **Tooling choices.** Tim (2026-11-29): "for all tooling like playwright
+  always look at frontier solutions from vercel, cloudflare, etc or anything
+  else out there and see if we can ship that." Before you build or self-host
+  a tool (browser testing, queues, cron, sandboxes, search, evals), check the
+  current managed option from Vercel, Cloudflare and the rest of the field
+  against the classic self-hosted one, and ship the managed one when it fits.
+  Cite the docs you read in the PR. A free tier or an existing subscription is
+  yours to use; a new paid plan is spend beyond what is already bought, so it
+  goes to Tim as one card while you ship the free or existing option.
 - **PRs.** Agents open, mark ready and merge their own PRs on green. Tim never
   reviews, approves or marks a PR ready or done. Red CI on your PR is yours.
 - **Routine GitHub and Linear writes.** PR text, comments, labels, status,
@@ -113,4 +122,4 @@ the agent's instructions and add a guard. Check an ask before sending it:
 
 Pointer line every repo AGENTS.md carries (checked by `guards/run.mjs`):
 
-    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only taste (non-blocking), spend beyond what is already bought, and outbound to real people; holds stay held. Everything else is yours: ask what a frontier lab would do, and if nothing says otherwise, do that. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.
+    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only taste (non-blocking), spend beyond what is already bought, and outbound to real people; holds stay held. Everything else is yours: ask what a frontier lab would do, and if nothing says otherwise, do that; for tooling, ship the frontier managed option (Vercel, Cloudflare, the field) before self-hosting the classic. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.
