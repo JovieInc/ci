@@ -29,6 +29,13 @@ cheaper or the same price."
    family a task already runs does not have to prove a gain. It is adopted
    unless the paired eval shows it worse beyond noise or costlier per success.
    Switching to a different family still needs the gain-beyond-noise rule.
+6. **A family is one size tier.** Flash, FlashX, Lite, Mini, Nano, Air, Haiku,
+   Pro and the full model are separate families, even from the same provider
+   (`zai:glm` and `zai:glm-flash`; `moonshotai:kimi` and `moonshotai:kimi-pro`).
+   The latest of a Flash line is the newest Flash, never the newest full model,
+   and the bump job never moves a model across tiers (Tim, 2026-11-29: "make
+   sure you dont confuse flash and glm"). Moving to another tier is a family
+   switch and needs the gain-beyond-noise rule.
 
 ## How it fits the usage budget
 
