@@ -19,6 +19,19 @@ check it out."
   words (2026-11-29): "what would a frontier lab do? is there any reason for us
   not to do it that way? if no go with that." Standing rule: "Ship correctness
   fixes to Jovie".
+- **Tooling choices.** Tim (2026-11-29): "actually look and see waht options
+  exists before choosing the industry standard, because ai is moving so fast
+  that very frewuently the frontier is better than the industry standard like
+  all these rust ports of typescript or oxlint and biome etc." Before you pick
+  or keep a tool (linter, formatter, compiler, test runner, browser testing,
+  bundler, queue, sandbox), survey what exists today, not what was standard
+  when your training data was written: newer native ports (oxlint, Biome, the
+  TypeScript Go port), new managed services and new libraries. Ship the
+  frontier option when it is better on speed, correctness or cost and covers
+  what we need; keep the standard one only for a reason you can name. Cite
+  what you compared in the PR. A free tier or an existing subscription is
+  yours to use; a new paid plan is spend beyond what is already bought, so it
+  goes to Tim as one card while you ship the free or existing option.
 - **PRs.** Agents open, mark ready and merge their own PRs on green. Tim never
   reviews, approves or marks a PR ready or done. Red CI on your PR is yours.
 - **Routine GitHub and Linear writes.** PR text, comments, labels, status,
@@ -113,4 +126,4 @@ the agent's instructions and add a guard. Check an ask before sending it:
 
 Pointer line every repo AGENTS.md carries (checked by `guards/run.mjs`):
 
-    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only taste (non-blocking), spend beyond what is already bought, and outbound to real people; holds stay held. Everything else is yours: ask what a frontier lab would do, and if nothing says otherwise, do that. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.
+    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only taste (non-blocking), spend beyond what is already bought, and outbound to real people; holds stay held. Everything else is yours: ask what a frontier lab would do, and if nothing says otherwise, do that; for tooling, survey what exists now and ship the frontier option when it beats the industry standard (oxlint, Biome). No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.

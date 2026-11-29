@@ -63,10 +63,10 @@
       "id": "correctness-call",
       "patterns": [
         "\\b(is|does) (this|the|my) (fix|approach|change|patch|solution|implementation)\\b.{0,30}\\b(correct|right|ok|okay|good|look right)\\b",
-        "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup) should (i|we)\\b",
+        "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup|tool|tooling|framework|runner) should (i|we)\\b",
         "\\b(ok|okay|safe) to (ship|deploy) (the|this) fix\\b",
         "\\bshould (i|we) (ship|deploy) (the|this) fix\\b",
-        "^(?=.*\\b(oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
+        "^(?=.*\\b(tool|tooling|framework|runner|linter|lint|formatter|compiler|bundler|eslint|prettier|oxlint|biome|browser|playwright|puppeteer|selenium|cron|sandbox|oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new|self[- ]?host(ed)?|managed|hosted|frontier|classic|keep|switch|standard)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
         "\\bwhat would a frontier lab do\\b"
       ]
     },
