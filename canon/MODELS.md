@@ -62,5 +62,12 @@ versioned model ids per file outside the repo's map and exempt paths, using the
 patterns in `canon/models.json`. Today's pins are grandfathered in
 `.company-guards/model-pin-baseline.json` and may only shrink; a new pin fails.
 
+A provider retires models (Cloudflare retired a wave of Workers AI ids on
+2026-11-20, and a call to one now fails). The map lists them under a `retired`
+key, as strings or `{ id, retiredOn }`. The same guard fails any scanned file
+that names a retired id, with no allowance, so a workflow default or a fallback
+cannot keep pointing at a model that is gone. Tests and fixtures that assert
+the retirement are exempt like any other pin.
+
     node guards/plugins/model-pin.mjs            # check (in a consumer checkout)
     node guards/plugins/model-pin.mjs --update   # lower the baseline after a cleanup
