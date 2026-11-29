@@ -17,18 +17,26 @@ const automated = [
   ['Can you re-run the CI checks on main?', 'ci-and-tooling'],
   ['Can you set the GBRAIN_HEALTH_URL env var on Vercel?', 'ci-and-tooling'],
   ['Should I close the duplicate Linear issues?', 'routine-writes'],
+  // Tim, 2026-11-29: correctness calls take the frontier-lab test, not Tim.
+  ['Should we use a separate or reused OAuth client?', 'correctness-call'],
+  ['Separate OAuth client vs reusing the web one?', 'correctness-call'],
+  ['Can we run the evals on our prepaid tokens?', 'existing-spend'],
+  ['OK to use the existing subscription for the canary?', 'existing-spend'],
+  ['Please rotate the Typefully API key', 'access-and-secrets'],
+  ['Turn on two-factor for the Stripe account?', 'access-and-secrets'],
+  ['Yes to delete the prod test accounts?', 'prod-data-with-backup'],
+  ['Can you review the PR that adds a new API key?', 'pr-review'],
 ];
 
+// Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you."
 const reserved = [
   ['OK to email the ten pilot artists this draft?', 'outbound'],
+  ['Should we sign the Speedrun contract?', 'outbound'],
   ['Approve the $5.15/mo compute upgrade?', 'money'],
-  ['Please rotate the Typefully API key', 'secrets-access'],
-  ['Turn on two-factor for the Stripe account?', 'account-security'],
-  ['Yes to delete the prod test accounts?', 'destructive-prod-data'],
-  ['Should we sign the Speedrun contract?', 'legal-holds'],
+  ['Should we upgrade the Vercel plan?', 'money'],
   ['Which headline do you like for the homepage hero?', 'taste'],
   // Reserved wins when an ask mixes both.
-  ['Can you review the PR that adds a new API key?', 'secrets-access'],
+  ['Approve the $15 upgrade before I merge?', 'money'],
 ];
 
 test('asks canon calls automated are flagged', () => {
@@ -65,7 +73,9 @@ test('every class in automation.json is named in AUTOMATION.md', () => {
   const canon = JSON.parse(readFileSync(new URL('../canon/automation.json', import.meta.url), 'utf8'));
   assert.equal(canon.doc, 'canon/AUTOMATION.md');
   assert.match(doc, /Automation: JovieInc\/ci canon\/AUTOMATION\.md\./);
-  assert.ok(canon.reserved.length >= 7 && canon.automated.length >= 6);
+  assert.deepEqual(canon.reserved.map((r) => r.id), ['outbound', 'money', 'holds', 'taste']);
+  assert.ok(canon.automated.length >= 6);
+  for (const id of ['access-and-secrets', 'prod-data-with-backup', 'existing-spend']) assert.ok(canon.automated.some((a) => a.id === id), id);
 });
 
 test('lintTimMessage: what he needs first, then why (Tim, 2026-11-28)', async () => {

@@ -1,14 +1,15 @@
 {
   "schema": "company-automation/v1",
   "doc": "canon/AUTOMATION.md",
-  "note": "Patterns are case-insensitive JavaScript regex sources. A reserved match wins over an automated one, so 'approve the $15 upgrade before merge' stays reserved.",
+  "note": "Patterns are case-insensitive JavaScript regex sources. A reserved match wins over an automated one, so 'approve the $15 upgrade before merge' stays reserved. Reserved is only Tim's three calls (taste, spend beyond what is bought, outbound) plus holds (Tim, 2026-11-29); access, prod data and legal review are automated under the guardrails in AUTOMATION.md.",
   "reserved": [
     {
       "id": "outbound",
       "blocking": true,
       "patterns": [
         "\\b(email|e-mail|text|dm|message|post|tweet|publish|reply to|send|announce)\\b.{0,50}\\b(customers?|artists?|users?|investors?|press|public|pilots?|fans?|labels?|partners?|people|x\\.com|twitter|linkedin|instagram)\\b",
-        "\\b(outreach|cold email|newsletter|public post|press release)\\b"
+        "\\b(outreach|cold email|newsletter|public post|press release)\\b",
+        "\\b(sign|countersign|accept|agree to)\\b.{0,30}\\b(contracts?|terms|nda|agreements?|offers?|term sheet|loi)\\b"
       ]
     },
     {
@@ -16,37 +17,13 @@
       "blocking": true,
       "patterns": [
         "\\$\\s?\\d",
-        "\\b(spend|spending|budget|pay|payment|purchase|buy|upgrade (the |our )?plan|plan change|subscription|invoice|refund|charge|billing|raise (the )?cap|credits?)\\b"
+        "\\b(new (paid )?(service|subscription|vendor|plan|seats?|tool)|upgrade (the |our )?([\\w-]+ )?plan|plan (change|upgrade)|raise (the |our )?(cap|limit|budget|quota)|top[ -]?up|overage|buy|purchase|subscribe to|move money|wire|transfer funds|pay (the|an?|this) (invoice|bill|vendor))\\b"
       ]
     },
     {
-      "id": "secrets-access",
+      "id": "holds",
       "blocking": true,
       "patterns": [
-        "\\b(api[ -]?keys?|secrets?|tokens?|credentials?|passwords?|private key|oauth (app|client)|rotate)\\b",
-        "\\b(grant|give|share) (me |us |them )?(access|admin)\\b",
-        "\\bnew (login|account)\\b"
-      ]
-    },
-    {
-      "id": "account-security",
-      "blocking": true,
-      "patterns": [
-        "\\b(2fa|two[- ]factor|mfa|passkeys?|sso|single sign[- ]on|admin role|permissions?|recovery (email|phone))\\b"
-      ]
-    },
-    {
-      "id": "destructive-prod-data",
-      "blocking": true,
-      "patterns": [
-        "\\b(delete|drop|truncate|wipe|purge|archive|bulk (update|overwrite))\\b.{0,50}\\b(prod|production|database|db|tables?|accounts?|users?|rows?|records?|projects?|repos?|resources?)\\b"
-      ]
-    },
-    {
-      "id": "legal-holds",
-      "blocking": true,
-      "patterns": [
-        "\\b(legal|lawyer|contract|nda|terms of service|sign the|signature|compliance filing)\\b",
         "\\bon hold\\b"
       ]
     },
@@ -86,9 +63,11 @@
       "id": "correctness-call",
       "patterns": [
         "\\b(is|does) (this|the|my) (fix|approach|change|patch|solution|implementation)\\b.{0,30}\\b(correct|right|ok|okay|good|look right)\\b",
-        "\\bwhich (fix|approach|implementation|library|option) should (i|we)\\b",
+        "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup) should (i|we)\\b",
         "\\b(ok|okay|safe) to (ship|deploy) (the|this) fix\\b",
-        "\\bshould (i|we) (ship|deploy) (the|this) fix\\b"
+        "\\bshould (i|we) (ship|deploy) (the|this) fix\\b",
+        "\\b(separate|dedicated|shared|reuse[ds]?|existing|same|single|new)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b",
+        "\\bwhat would a frontier lab do\\b"
       ]
     },
     {
@@ -108,6 +87,33 @@
       "id": "routine-writes",
       "patterns": [
         "\\b(close|label|relabel|move|assign|triage|dedupe)\\b.{0,30}\\b(issues?|tickets?|linear|backlog)\\b"
+      ]
+    },
+    {
+      "id": "existing-spend",
+      "patterns": [
+        "\\b(prepaid|already (paid|purchased|bought)|existing (subs?|subscriptions?|plans?|credits?|tokens?)|within (our|the) (plan|limit|quota|budget|credits))\\b"
+      ]
+    },
+    {
+      "id": "access-and-secrets",
+      "patterns": [
+        "\\b(api[ -]?keys?|secrets?|tokens?|credentials?|passwords?|private key|oauth (app|client)|rotate)\\b",
+        "\\b(grant|give|share) (me |us |them )?(access|admin)\\b",
+        "\\bnew (login|account)\\b",
+        "\\b(2fa|two[- ]factor|mfa|passkeys?|sso|single sign[- ]on|admin role|permissions?|recovery (email|phone))\\b"
+      ]
+    },
+    {
+      "id": "prod-data-with-backup",
+      "patterns": [
+        "\\b(delete|drop|truncate|wipe|purge|archive|bulk (update|overwrite))\\b.{0,50}\\b(prod|production|database|db|tables?|accounts?|users?|rows?|records?|projects?|repos?|resources?)\\b"
+      ]
+    },
+    {
+      "id": "legal-review",
+      "patterns": [
+        "\\b(legal|lawyer|compliance|terms of service|privacy policy|nda|contract)\\b"
       ]
     }
   ]

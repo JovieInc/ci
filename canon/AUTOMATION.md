@@ -1,7 +1,7 @@
 # What is automated, and what needs Tim
 
 Canonical for every JovieInc repo and every agent (Claude, Codex, Cursor,
-Summer, Ovie and the rest). Tim's words, Nov 12 to Nov 28 2026. Where any other
+Summer, Ovie and the rest). Tim's words, Nov 12 to Nov 29 2026. Where any other
 doc, prompt or habit disagrees, this file wins; a repo may be stricter, never
 looser. Machine-readable classes for checks: `canon/automation.json`, read by
 `lib/tim-ask.mjs`.
@@ -13,9 +13,12 @@ check it out."
 ## Automated: agents decide and ship, never ask Tim
 
 - **Correctness calls.** Bugs, tests, CI, refactors, dependency upgrades,
-  performance, reliability, data-model fixes through migrations. Pick the most
-  correct option, ship it on green, report after. Standing rule: "Ship
-  correctness fixes to Jovie".
+  performance, reliability, data-model fixes through migrations, and design
+  choices with a right answer (a separate or reused OAuth client, say). Pick
+  the most correct option, ship it on green, report after. The test, in Tim's
+  words (2026-11-29): "what would a frontier lab do? is there any reason for us
+  not to do it that way? if no go with that." Standing rule: "Ship correctness
+  fixes to Jovie".
 - **PRs.** Agents open, mark ready and merge their own PRs on green. Tim never
   reviews, approves or marks a PR ready or done. Red CI on your PR is yours.
 - **Routine GitHub and Linear writes.** PR text, comments, labels, status,
@@ -45,21 +48,39 @@ check it out."
 
 ## Needs Tim (the reserved list)
 
-Ask Tim, or route through Summer, only for these. Prepare the result first,
-ask once, with screenshots and buttons, and finish everything else meanwhile.
+Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you." Only
+these three go to him, or through Summer to him. Prepare the result first, ask
+once, with screenshots and buttons, and finish everything else meanwhile.
 
-1. **Outbound to real people**: customers, artists, pilots, investors, press,
-   public posts. Nothing goes out without his yes on the draft.
-2. **Money**: new spend, raised caps, plan changes, moving money.
-3. **Secrets, keys, and new credentials or access grants.**
-4. **Account security**: passwords, 2FA, SSO, admin roles, permissions.
-5. **Destructive production data**: deletes, drops, bulk overwrites, resource
-   deletion or archival.
-6. **Legal calls**, and anything Tim or canon has put on hold.
-7. **Taste calls** (how it looks, copy, brand). These never block: ship the
-   best green default, then ask, and follow up with the improvement.
-8. **Real blockers** agents truly cannot set up themselves. Name the exact
-   setting; never ask him to approve work.
+1. **Taste**: how it looks, copy, brand. Taste never blocks: ship the best
+   green default, then ask, and follow up with the improvement.
+2. **Spending beyond what is already bought**: a new paid service, a plan
+   upgrade, a raised cap, overage past a prepaid limit, moving money. Using
+   existing subscriptions and prepaid tokens or credits inside their limits is
+   fine without asking.
+3. **Outbound to real people**: customers, artists, pilots, investors, press,
+   public posts, and anything signed or committed to an outside party. Nothing
+   goes out without his yes on the draft.
+
+Anything Tim or canon has put on hold stays on hold.
+
+## Guardrails agents keep (not asks)
+
+Everything else is the agents' call, decided with the frontier-lab test above.
+These keep it safe; none of them is a reason to ask Tim.
+
+- **Secrets and access.** Create, rotate and store them through the
+  provider's CLI and the secret store (Doppler, Vercel), never in chat, PR text
+  or logs. Grant the least access that works.
+- **Account security.** Tighten freely; never switch off or loosen 2FA, SSO,
+  audit logging or monitoring.
+- **Destructive production data.** Deletes, drops and bulk overwrites go
+  through the owning service with a backup or restore path recorded first.
+- **Legal.** Read, compare and recommend; signing or accepting terms with an
+  outside party is outbound, so it goes to Tim.
+- **Real blockers.** If a step needs Tim's own login, device or 2FA, it is not
+  a decision: name the exact setting once, finish the rest, and never ask him
+  to approve work.
 
 `canon/FLEET-AUTHORITY.md` covers who may direct agents; its reserved list is
 this one.
@@ -92,4 +113,4 @@ the agent's instructions and add a guard. Check an ask before sending it:
 
 Pointer line every repo AGENTS.md carries (checked by `guards/run.mjs`):
 
-    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only outbound, money, secrets and access, account security, destructive prod data, legal and holds, plus non-blocking taste calls. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.
+    Automation: JovieInc/ci canon/AUTOMATION.md. Correctness calls, PR reviews and merges, routine writes and anything an agent can do itself are automated: ship on green, never ask Tim. Tim gets only taste (non-blocking), spend beyond what is already bought, and outbound to real people; holds stay held. Everything else is yours: ask what a frontier lab would do, and if nothing says otherwise, do that. No flags before launch; prod data only through tested services; everything fails loud. Messages to Tim lead with what he needs, simplest question first, then why; images over text.
