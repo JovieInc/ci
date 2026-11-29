@@ -51,6 +51,10 @@ test(`${name}: run warns without a baseline, then holds the line`, async (t) => 
   assert.equal(r.fails.length, 1);
   await run({ cwd: d, update: true });
   assert.deepEqual(JSON.parse(readFileSync(join(d, '.company-guards/model-pin-baseline.json'), 'utf8')).files, {});
+  // a baseline that names its maps but no files yet bootstraps today's pins once
+  writeFileSync(join(d, '.company-guards/model-pin-baseline.json'), JSON.stringify({ maps: ['ops/map.json'] }));
+  await run({ cwd: d, update: true });
+  assert.deepEqual(JSON.parse(readFileSync(join(d, '.company-guards/model-pin-baseline.json'), 'utf8')).files, { 'app.ts': 1 });
   writeFileSync(join(d, '.company-guards/model-pin-baseline.json'), JSON.stringify({ maps: ['ops/map.json'], files: { 'app.ts': 1 } }));
   r = await run({ cwd: d });
   assert.equal(r.fails.length, 0);

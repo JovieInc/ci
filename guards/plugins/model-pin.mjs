@@ -9,7 +9,7 @@
 // today's pins per file and may only shrink; a new file allows none. A missing
 // baseline warns with the count. `node guards/plugins/model-pin.mjs --update`
 // writes the baseline: it lowers counts, drops clean files, and only adds
-// files when no baseline exists yet.
+// files when the baseline has no `files` yet (declare `maps` first, then --update).
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -74,7 +74,7 @@ export async function run({ cwd = '.', update = false } = {}) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   if (update) {
     mkdirSync(join(cwd, '.company-guards'), { recursive: true });
-    const files = baseline ? tighten(counts, baseline.files ?? {}) : Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+    const files = baseline?.files ? tighten(counts, baseline.files) : Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
     writeFileSync(bpath, JSON.stringify({ maps, files }, null, 2) + '\n');
     return { fails: [], current: counts };
   }
