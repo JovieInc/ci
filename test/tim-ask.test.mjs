@@ -35,6 +35,9 @@ const reserved = [
   ['Approve the $5.15/mo compute upgrade?', 'money'],
   ['Should we upgrade the Vercel plan?', 'money'],
   ['Which headline do you like for the homepage hero?', 'taste'],
+  // An either/or with no technical subject stays with Tim, not correctness-call.
+  ['Should we use the new logo or the old one?', 'taste'],
+  ['Should we add a new paid tier or stay on free?', 'taste'],
   // Reserved wins when an ask mixes both.
   ['Approve the $15 upgrade before I merge?', 'money'],
 ];

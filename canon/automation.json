@@ -31,7 +31,7 @@
       "id": "taste",
       "blocking": false,
       "patterns": [
-        "\\b(taste|design (call|choice|direction)|which (design|color|colour|font|copy|headline|layout|image|version|logo)|headline|hero (copy|image)|brand|tone of voice)\\b",
+        "\\b(taste|pricing|packaging|positioning|logo|paid tier|design (call|choice|direction)|which (design|color|colour|font|copy|headline|layout|image|version|logo)|headline|hero (copy|image)|brand|tone of voice)\\b",
         "\\b(design|page|screen|ui|layout|homepage|hero|card|logo|icon|animation|copy) looks? (good|right|better|off)\\b"
       ]
     }
@@ -66,7 +66,7 @@
         "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup) should (i|we)\\b",
         "\\b(ok|okay|safe) to (ship|deploy) (the|this) fix\\b",
         "\\bshould (i|we) (ship|deploy) (the|this) fix\\b",
-        "\\b(separate|dedicated|shared|reuse[ds]?|existing|same|single|new)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b",
+        "^(?=.*\\b(oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
         "\\bwhat would a frontier lab do\\b"
       ]
     },
