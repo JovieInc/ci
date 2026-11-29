@@ -73,10 +73,10 @@ export function retiredIn(doc, out = new Map()) {
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
-/** Files that name a retired id. Ids are matched whole: not inside a longer id. */
+/** Files that name a retired id. Ids are matched whole (not inside a longer id); a path prefix such as `/ai/run/` still counts. */
 export function retiredUses(cwd, files, p, maps, retired) {
   if (!retired.size) return [];
-  const res = [...retired.keys()].map((id) => [id, new RegExp(`(?<![\\w./-])${escape(id)}(?![\\w.-])`)]);
+  const res = [...retired.keys()].map((id) => [id, new RegExp(`(?<![\\w.-])${escape(id)}(?![\\w.-])`)]);
   const fails = [];
   for (const file of files) {
     if (!scannable(file, p, maps)) continue;
