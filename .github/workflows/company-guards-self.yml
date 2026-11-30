@@ -1,7 +1,7 @@
 name: Company Guards Self
 on:
   pull_request:
-    paths: ['canon/**', 'guards/**', 'certify/**', 'templates/public-app/**', 'actions/setup-github-cli/**', 'scripts/resource-drift.mjs', 'scripts/tooling-drift.mjs', 'scripts/public-app-scan.mjs', 'test/**', '.github/workflows/**']
+    paths: ['canon/**', 'guards/**', 'certify/**', 'templates/public-app/**', 'actions/setup-github-cli/**', 'actions/setup-node-pnpm/**', 'scripts/resource-drift.mjs', 'scripts/tooling-drift.mjs', 'scripts/public-app-scan.mjs', 'test/**', '.github/workflows/**']
   push:
     branches: [main]
 permissions:
