@@ -1967,7 +1967,7 @@
    "costTokens": 0,
    "status": "active",
    "source": "PATH",
-   "runtime": {"declaredVersion": null, "pinSource": null, "updateChannel": null}
+   "runtime": {"declaredVersion": "2.106.0", "pinSource": "actions/setup-github-cli/install.sh", "updateChannel": "GitHub CLI stable"}
   },
   {
    "id": "cli:doppler",
