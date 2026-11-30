@@ -20,6 +20,11 @@ their build commands, tests, required checks, deployment and rollback.
   `actions/slop-guard/slop-guard.test.mjs`, qualified by `slop-guard-self.yml`.
 - `actions/setup-node-pnpm`, `actions/setup-ios-build`, `actions/asc-api-key`:
   composite actions; inspect their own inputs and prerequisites before use.
+- `actions/setup-github-cli`: installs the registered stable GitHub CLI and verifies
+  the release checksum and `gh api --slurp` support. CI consumers can use
+  `JovieInc/ci/actions/setup-github-cli@<sha>`. Managed setup can run
+  `bash actions/setup-github-cli/install.sh <bin-directory>` from the same pinned
+  checkout and put that directory first on PATH.
 - `scripts/repository_docs.py`: offline manifest projection and pinned shared-file
   parity. See [documentation parity](docs/DOCUMENTATION-PARITY.md) for tests,
   scope, update procedure, shadow qualification and rollback.
