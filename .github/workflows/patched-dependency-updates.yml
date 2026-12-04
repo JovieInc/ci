@@ -108,7 +108,8 @@ jobs:
         with:
           package_json_file: consumer/${{ inputs.working-directory }}/package.json
           run_install: false
-      - name: Reapply patch, qualify frozen install, verify and bundle allowed files
+      - id: materialize
+        name: Reapply patch, qualify frozen install, verify and bundle allowed files
         env:
           PROJECT_DIR: ${{ inputs.working-directory }}
           PACKAGE: ${{ matrix.candidate.name }}
@@ -123,6 +124,41 @@ jobs:
         with:
           name: ${{ needs.discover.outputs.artifact-prefix }}-qualified-${{ strategy.job-index }}
           path: ${{ runner.temp }}/qualified-patch
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record a bounded repair receipt for the existing caller
+        if: failure()
+        env:
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.sha }}
+          PROJECT_DIR: ${{ inputs.working-directory }}
+          PACKAGE: ${{ matrix.candidate.name }}
+          FROM: ${{ matrix.candidate.from }}
+          TO: ${{ matrix.candidate.to }}
+          INTEGRITY: ${{ matrix.candidate.integrity }}
+          MATERIALIZE: ${{ steps.materialize.outcome }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const e = process.env;
+          let reason = { success: 'artifact-upload', skipped: 'setup' }[e.MATERIALIZE] ?? 'qualification';
+          try {
+            const q = JSON.parse(readFileSync(join(e.RUNNER_TEMP, 'patched-dependency-result.json')));
+            if (q.name === e.PACKAGE && q.to === e.TO && q.integrity === e.INTEGRITY && q.frozenInstall === false && q.failure)
+              reason = 'patch-conflict';
+          } catch (error) { if (error.code !== 'ENOENT') reason = 'invalid-qualifier-receipt'; }
+          const record = { schema: 'patched-qualification/v1', stage: 'blocked', reason, repo: e.REPO, base: e.BASE,
+            directory: e.PROJECT_DIR, name: e.PACKAGE, from: e.FROM, to: e.TO, integrity: e.INTEGRITY,
+            runId: e.GITHUB_RUN_ID, attempt: e.GITHUB_RUN_ATTEMPT };
+          writeFileSync(join(e.RUNNER_TEMP, 'patch-blocked.json'), JSON.stringify(record, null, 2) + '\n');
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ needs.discover.outputs.artifact-prefix }}-blocked-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/patch-blocked.json
           if-no-files-found: error
           retention-days: 7
   result:

@@ -41,7 +41,7 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
   const inputDigest = () => createHash('sha256')
     .update(git(root, 'diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--', '.', ...(docOutput ? [':(exclude,literal)' + docOutput] : [])))
     .update(readFileSync(resolve(root, newPatch))).digest('hex');
-  const qualifiedInputs = inputDigest();
+  let qualifiedInputs = inputDigest();
   if (verifyScript) {
     const script = join(relativeDir, verifyScript);
     if (!verifyScript.endsWith('.mjs') || isAbsolute(verifyScript) || verifyScript.split(/[\\/]/).includes('..') ||
@@ -49,6 +49,7 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
         realpathSync(resolve(root, script)) !== resolve(root, script))
       throw Error('Verification script must be unchanged consumer source');
     execFileSync(process.execPath, [resolve(root, script)], { cwd: dir, stdio: 'inherit' });
+    if (qualifiedInputs !== inputDigest()) throw Error('Verification script modified the frozen candidate');
   }
   if (documentation) {
     const config = JSON.parse(tracked(root, base, 'repository-docs.json'));
@@ -57,6 +58,15 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
     if (!git(root, 'show', base + ':repository-docs.json').equals(readFileSync(configPath)) ||
         !git(root, 'show', base + ':scripts/repository_docs.py').equals(readFileSync(script)))
       throw Error('Documentation generator or configuration changed');
+    const oldSource = join(relativeDir, oldPatch);
+    const matching = config.sources.filter(source => source.path === oldSource);
+    if (matching.length) {
+      if (config.sources.some(source => source.path === newPatch)) throw Error('New patch path already has a documentation source');
+      for (const source of matching) source.path = newPatch;
+      writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
+      allowed.add('repository-docs.json');
+      qualifiedInputs = inputDigest();
+    }
     execFileSync('python3', ['-I', '-B', script, '--root', root, '--write'], { stdio: 'inherit' });
     execFileSync('python3', ['-I', '-B', script, '--root', root], { stdio: 'inherit' });
     allowed.add(config.output);
@@ -76,7 +86,8 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, 'candidate.patch'), diff);
   const record = { schema: 'patched-qualification/v1', stage: 'qualified', repo, base, directory: relativeDir || '.',
-    runId, attempt, candidate: receipt, diffSha256: createHash('sha256').update(diff).digest('hex') };
+    runId, attempt, candidate: receipt, checks: { frozenInstall: true, documentationParity: Boolean(documentation),
+      consumerVerificationScript: verifyScript || null }, diffSha256: createHash('sha256').update(diff).digest('hex') };
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(record, null, 2) + '\n');
 }
 

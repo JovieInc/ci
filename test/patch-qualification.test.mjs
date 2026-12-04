@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { qualify, workdir } from '../scripts/patch-qualification.mjs';
 
-function fixture(t, nested) {
+function fixture(t, nested, documentation = false) {
   const home = mkdtempSync(join(tmpdir(), 'patch-qualification-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const root = join(home, 'repo');
@@ -20,6 +20,16 @@ function fixture(t, nested) {
   writeFileSync(join(dir,'package.json'),manifest('1.0.0'));
   writeFileSync(join(dir,'pnpm-lock.yaml'),"lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
   writeFileSync(join(dir,'patches/example@1.0.0.patch'),'patch fixture');
+  if (documentation) {
+    const patch = 'apps/example/patches/example@1.0.0.patch';
+    const config = { schemaVersion: 1, repository: 'owner/repo', entrypoints: ['README.md'],
+      output: 'docs/source.md', sources: [{ path: patch, purpose: 'patch' }, { path: 'README.md', purpose: 'other' }], imports: [] };
+    writeFileSync(join(root, 'repository-docs.json'), JSON.stringify(config, null, 2) + '\n');
+    writeFileSync(join(root, 'README.md'), 'fixture');
+    mkdirSync(join(root, 'scripts'));
+    writeFileSync(join(root, 'scripts/repository_docs.py'), readFileSync(new URL('../scripts/repository_docs.py', import.meta.url)));
+    execFileSync('python3', ['-I', '-B', join(root, 'scripts/repository_docs.py'), '--root', root, '--write']);
+  }
   git('add','.'); git('commit','-qm','initial');
   const base = git('rev-parse','HEAD');
   writeFileSync(join(dir,'package.json'),manifest('1.0.1'));
@@ -52,4 +62,25 @@ test('rejects escapes and symlinked working directories', t => {
   assert.equal(workdir(f.root,'apps/example'),f.dir);
   symlinkSync(f.dir,join(f.root,'linked'));
   for (const path of ['..', f.dir, 'linked', 'apps/../apps/example']) assert.throws(()=>workdir(f.root,path));
+});
+
+test('renews only the trusted versioned patch source and proves the regenerated projection', t => {
+  const f = fixture(t, true, true);
+  const registry = join(f.root, 'repository-docs.json');
+  const before = JSON.parse(readFileSync(registry));
+  qualify({ ...f, documentation: true });
+  const expected = structuredClone(before);
+  expected.sources[0].path = 'apps/example/patches/example@1.0.1.patch';
+  assert.deepEqual(JSON.parse(readFileSync(registry)), expected);
+  const diff = readFileSync(join(f.output, 'candidate.patch'), 'utf8');
+  assert.match(diff, /repository-docs\.json/);
+  assert.match(diff, /docs\/source\.md/);
+});
+test('rejects an unrelated documentation registry change before generating the artifact', t => {
+  const f = fixture(t, true, true);
+  const registry = join(f.root, 'repository-docs.json');
+  const config = JSON.parse(readFileSync(registry));
+  config.output = 'wrong.md';
+  writeFileSync(registry, JSON.stringify(config));
+  assert.throws(() => qualify({ ...f, documentation: true }), /configuration changed/);
 });
