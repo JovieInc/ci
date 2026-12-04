@@ -84,7 +84,7 @@ export function holdFindings(text, { now, maxAgeDays }) {
     const line = raw.trim();
     const indent = raw.length - raw.trimStart().length;
     if (!line) continue;
-    if (line === 'ignore:') { ignoreIndent = indent; notes = []; continue; }
+    if (/^ignore:(?:\s+#.*)?$/.test(line)) { ignoreIndent = indent; notes = []; continue; }
     if (ignoreIndent === null) continue;
     if (line.startsWith('#')) { notes.push(line.slice(1).trim()); continue; }
     const item = line.match(/^-\s*dependency-name:\s*['"]?([^'"\s#]+)/);

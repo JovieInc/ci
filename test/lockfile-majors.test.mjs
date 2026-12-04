@@ -337,3 +337,27 @@ test('modern major compatibility stays separate from the legacy import hold', as
   assert.match(result.fails.join(), /MAJOR:/);
   assert.ok(result.warnings.every(w => !w.includes('legacy-import')));
 });
+
+test('requires the actual importer transition when a breaking resolution is already transitive', async (t) => {
+  for (const [from, to] of [['1.9.0', '2.0.0'], ['0.47.7', '0.48.0']]) {
+    const integrity = 'sha512-' + 'A'.repeat(86) + '==';
+    const dep = { version: to, integrity };
+    const target = fixture(t, files({ eve: from }, { 'node_modules/other/node_modules/eve': dep }),
+      files({ eve: to }, { 'node_modules/eve': dep }));
+    const fetch = async () => ({ ok: true, json: async () => ({ name: 'eve', 'dist-tags': { latest: to },
+      time: { [to]: OLD }, versions: { [to]: { name: 'eve', version: to, dist: { integrity,
+        tarball: 'https://registry.npmjs.org/eve/-/eve-' + to + '.tgz' } } } }) });
+    assert.match((await check(target, {}, { fetch })).fails.join(), /MAJOR:/);
+    assert.deepEqual((await check(target, { PR_BODY: 'Dependency-Upgrade: eve ' + from + ' -> ' + to }, { fetch })).fails, []);
+  }
+});
+
+test('requires a declaration when an exact override selects an already resolved major', async (t) => {
+  const pnpm = (version) => [
+    "lockfileVersion: '9.0'", 'overrides:', '  alpha: ' + version, 'importers:', '  .: {}',
+    'packages:', '  alpha@1.0.0: {}', '  alpha@2.0.0: {}', '',
+  ].join('\n');
+  const target = fixture(t, { 'pnpm-lock.yaml': pnpm('1.0.0') }, { 'pnpm-lock.yaml': pnpm('2.0.0') });
+  assert.match((await check(target)).fails.join(), /MAJOR:/);
+  assert.deepEqual((await check(target, { PR_BODY: 'Dependency-Upgrade: alpha 1.0.0 -> 2.0.0' })).fails, []);
+});

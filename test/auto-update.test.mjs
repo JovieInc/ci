@@ -49,6 +49,7 @@ test('parseDependabot reads ecosystems, directories, cooldown and limits', () =>
 test('only complete, in-date ignore entries cover the exclusion itself', () => {
   const opts = { now: NOW, maxAgeDays: 60 };
   assert.deepEqual(holdFindings(CLEAN, opts), []);
+  assert.match(holdFindings("ignore: # legacy compatibility\n  - dependency-name: 'x'\n", opts).join(), /x missing target/);
   assert.match(holdFindings(CLEAN.replace('2026-12-01','2026-10-01'), opts).join(), /expired/);
   assert.match(holdFindings(CLEAN.replace('2026-12-01','2026-02-31'), opts).join(), /invalid review date/);
   assert.match(holdFindings(CLEAN.replace('2026-12-01','2027-05-01'), opts).join(), /review horizon/);

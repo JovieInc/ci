@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import {
   parseLockfile, resolutionDiff, newDirectDependencies, declarations, levenshtein,
-  directDependencies, manifestSpecifiers, looseDiff,
+  directDependencies, manifestSpecifiers, looseDiff, majorKey,
 } from '../lib/lockfile.mjs';
 
 import { latestStableNpm } from '../lib/stable-npm.mjs';
@@ -131,15 +131,22 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
   for (const { path, base: old, head } of pairs) {
     const { added, majors } = resolutionDiff(old.resolutions, head.resolutions);
     const changedTargets = new Set();
+    const directMajors = new Map();
+    const recordTransition = (name, from, to) => {
+      if (from === to) return;
+      if (immediateNames.has(name)) changedTargets.add(name + '@' + to);
+      const before = majorKey(from), after = majorKey(to);
+      if (before && after && before !== after) directMajors.set(JSON.stringify([name, from, to]), { name, from: [from], version: to });
+    };
     for (const [id, deps] of Object.entries(head.importers)) {
       for (const [name, dep] of Object.entries(deps)) {
         const prior = old.importers[id]?.[name];
-        if (prior && prior.version !== dep.version && immediateNames.has(name)) changedTargets.add(name + '@' + dep.version);
+        if (prior) recordTransition(name, prior.version, dep.version);
       }
     }
     for (const [key, value] of Object.entries(head.overrides ?? {})) {
       const name = overrideTarget(key);
-      if (old.overrides?.[key] && value !== old.overrides[key] && immediateNames.has(name)) changedTargets.add(name + '@' + value);
+      if (old.overrides?.[key]) recordTransition(name, old.overrides[key], value);
     }
     const targets = new Set(added);
     for (const p of head.resolutions) if (changedTargets.has(p.name + '@' + p.version)) targets.add(p);
@@ -160,7 +167,11 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
       const immediate = immediateNames.has(p.name) && previous.some(prior => !exact || !isRollback(prior, p.version));
       ages.push({ ...p, from, path, immediate, exact });
     }
-    for (const p of majors) {
+    // An existing transitive resolution can become the selected direct major
+    // without adding a resolution. Require its exact importer/override transition.
+    const effective = [...directMajors.values()];
+    const remaining = majors.filter(p => !effective.some(d => d.name === p.name && d.version === p.version && p.from.includes(d.from[0])));
+    for (const p of [...effective, ...remaining]) {
       const matches = declared.filter((d) => d.kind === 'Dependency-Upgrade' && d.name === p.name &&
         d.to === p.version && p.from.includes(d.from));
       matches.forEach((d) => matched.add(d));
