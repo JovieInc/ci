@@ -302,3 +302,29 @@ test('override keys resolve to the overridden package name', async () => {
   assert.deepEqual(['sharp', 'react@19', 'a>ws', '@scope/x@^1', '@modelcontextprotocol/sdk'].map(overrideTarget),
     ['sharp', 'react', 'ws', '@scope/x', '@modelcontextprotocol/sdk']);
 });
+
+test('a new stable allowlisted pin needs a matching package, channel and lock integrity', async (t) => {
+  const from = '1.3.0', to = '1.9.0';
+  const integrity = 'sha512-' + 'A'.repeat(86) + '==';
+  const record = { name: 'eve', version: to, dist: { integrity, tarball: 'https://registry.npmjs.org/eve/-/eve-1.9.0.tgz' } };
+  const doc = { name: 'eve', 'dist-tags': { latest: to }, time: { [to]: new Date(NOW).toISOString() }, versions: { [to]: record } };
+  const qualified = files({ eve: to }, { 'node_modules/eve': { version: to, integrity } });
+  const target = fixture(t, files({ eve: from }), qualified);
+  const response = (metadata) => ({ fetch: async () => ({ ok: true, json: async () => metadata }) });
+  assert.deepEqual((await check(target, {}, response(doc))).fails, []);
+  for (const rejected of [
+    { ...doc, name: 'other' }, { ...doc, 'dist-tags': { latest: '1.9.0-beta.1' } },
+    { ...doc, versions: { [to]: { ...record, deprecated: 'withdrawn' } } },
+    { ...doc, versions: { [to]: { ...record, dist: { ...record.dist, integrity: 'sha512-' + 'B'.repeat(85) + 'A==' } } } },
+    { ...doc, time: { [to]: new Date(NOW + 500).toISOString() } },
+  ]) assert.match((await check(target, {}, response(rejected))).fails.join(), /STABLE:/);
+  const netNew = fixture(t, files({}), qualified);
+  assert.match((await check(netNew, { PR_BODY: 'Dependency-Add: eve' }, response(doc))).fails.join(), /younger than 3 days/);
+});
+
+test('modern major compatibility stays separate from the legacy import hold', async (t) => {
+  const target = fixture(t, files({ eve: '1.9.0' }), files({ eve: '2.0.0' }));
+  const result = await check(target);
+  assert.match(result.fails.join(), /MAJOR:/);
+  assert.ok(result.warnings.every(w => !w.includes('legacy-import')));
+});

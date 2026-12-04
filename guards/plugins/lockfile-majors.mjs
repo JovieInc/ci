@@ -7,6 +7,9 @@ import {
   directDependencies, manifestSpecifiers, looseDiff,
 } from '../lib/lockfile.mjs';
 
+import { latestStableNpm } from '../lib/stable-npm.mjs';
+import { loadPolicy } from './auto-update.mjs';
+
 export const name = 'lockfile-majors';
 const LOCKS = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'];
 const isLock = (p) => LOCKS.includes(posix.basename(p));
@@ -52,6 +55,15 @@ async function ageChecks(items, { fetch, now, timeoutMs }) {
           const published = Date.parse(doc.time?.[p.version]);
           const site = `${p.path}: ${pkg} ${p.from.join(', ') || '<absent>'} -> ${p.version}`;
           if (!Number.isFinite(published)) return [`AGE: ${site}: registry unreachable; fail closed for dependency changes (release time missing)`];
+          // Older ordinary resolutions (including an intentional rollback) keep the existing rule.
+          if (p.immediate && now - published < 3 * 86400_000) {
+            try {
+              const latest = latestStableNpm(pkg, doc, now);
+              if (latest.version !== p.version || latest.integrity !== p.integrity)
+                throw new Error('candidate version or lockfile integrity differs from npm latest');
+              return [];
+            } catch (error) { return [`STABLE: ${site}: ${error.message}`]; }
+          }
           return now - published < 3 * 86400_000 ? [`AGE: ${site}: release is younger than 3 days`] : [];
         });
       } catch {
@@ -103,21 +115,28 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
   const declared = declarations(env.PR_BODY);
   const matched = new Set();
   const gates = JSON.parse(readFileSync(gatesURL, 'utf8')).gates;
-  const ages = new Map();
+  const ages = [];
+  const immediateNames = new Set(loadPolicy().immediateStable.npm);
   const baseNames = new Set(pairs.flatMap((p) => Object.values(p.base.importers).flatMap(Object.keys)));
   const headNames = new Set(pairs.flatMap((p) => Object.values(p.head.importers).flatMap(Object.keys)));
   for (const { path, base: old, head } of pairs) {
     const { added, majors } = resolutionDiff(old.resolutions, head.resolutions);
     for (const p of added) {
       const from = old.resolutions.filter((q) => q.name === p.name).map((q) => q.version);
-      ages.set(`${p.name}@${p.version}`, { ...p, from, path });
+      // Require an existing dependency in the same importer (or an exact override),
+      // and require the candidate target itself to be pinned in the new lock.
+      const direct = Object.entries(head.importers).some(([id, deps]) =>
+        old.importers[id]?.[p.name] && deps[p.name]?.specifier === p.version && deps[p.name]?.version === p.version);
+      const overridden = Object.entries(head.overrides ?? {}).some(([key, value]) =>
+        overrideTarget(key) === p.name && from.includes(old.overrides?.[key]) && value === p.version);
+      ages.push({ ...p, from, path, immediate: from.length > 0 && immediateNames.has(p.name) && (direct || overridden) });
     }
     for (const p of majors) {
       const matches = declared.filter((d) => d.kind === 'Dependency-Upgrade' && d.name === p.name &&
         d.to === p.version && p.from.includes(d.from));
       matches.forEach((d) => matched.add(d));
       if (!matches.length) fails.push(`MAJOR: ${path}: ${p.name} ${p.from.join(', ')} -> ${p.version}: needs Dependency-Upgrade: ${p.name} <from> -> ${p.version}`);
-      for (const gate of gates.filter((g) => g.package === p.name))
+      for (const gate of gates.filter((g) => g.package === p.name && (!g.fromMajor || p.from.some(v => v.split('.')[0] === g.fromMajor))))
         warnings.push(`migration-gated: ${p.name} ${p.from.join(', ')} -> ${p.version} requires probe ${gate.probe.script} exit ${gate.requiredExit} (${gate.linear})`);
     }
     for (const p of newDirectDependencies(old.importers, head.importers)) {
@@ -162,7 +181,7 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
       fails.push(`LOCKFILE: ${locks.join(', ') || path}: ${path} dependencies ${JSON.stringify(oldDeps)} -> ${JSON.stringify(deps)}: lockfile missing or out of date`);
   }
   const labels = JSON.parse(env.PR_LABELS || '[]');
-  if (!labels.includes('security-advisory')) fails.push(...await ageChecks([...ages.values()], { fetch, now, timeoutMs }));
+  if (!labels.includes('security-advisory')) fails.push(...await ageChecks(ages, { fetch, now, timeoutMs }));
   return { fails, warnings };
 }
 

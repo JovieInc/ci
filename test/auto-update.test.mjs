@@ -26,10 +26,14 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Held 2026-11-01: upstream bug, re-evaluate at 2.0.1.
+      # hold-target: 2.0.1
+      # hold-blocker: frozen install rejects patch
+      # hold-evidence: run/10
+      # hold-accepted-owner: Dependencies
+      # hold-acceptance: issue/10#accepted
+      # hold-next: reapply the patch and run frozen install
+      # hold-review-by: 2026-12-01
       - dependency-name: 'left-pad'
-      # JOV-123 tracks this one.
-      - dependency-name: 'right-pad'
   - package-ecosystem: 'github-actions'
     directory: '/'
 `;
@@ -42,18 +46,16 @@ test('parseDependabot reads ecosystems, directories, cooldown and limits', () =>
   ]);
 });
 
-test('holds need a date or Linear key, and dated holds expire', () => {
-  assert.deepEqual(holdFindings(CLEAN, { now: NOW, maxAgeDays: 60 }), []);
-  const old = "ignore:\n  # Held 2026-08-01.\n  - dependency-name: 'x'\n  - package-ecosystem: 'npm'\n  ignore:\n  - dependency-name: 'y'\n";
-  const f = holdFindings(old, { now: NOW, maxAgeDays: 60 });
-  assert.equal(f.length, 2);
-  assert.match(f[0], /x dated 2026-08-01 is 113 days old/);
-  assert.match(f[1], /y has no dated re-evaluate note/);
-});
-
-test('a hold never borrows the note of the hold above it', () => {
-  const text = "ignore:\n  # Held 2026-11-01: upstream bug.\n  - dependency-name: 'x'\n  - dependency-name: 'y'\n";
-  assert.deepEqual(holdFindings(text, { now: NOW, maxAgeDays: 60 }), ['hold on y has no dated re-evaluate note or Linear key']);
+test('only complete, in-date ignore entries cover the exclusion itself', () => {
+  const opts = { now: NOW, maxAgeDays: 60 };
+  assert.deepEqual(holdFindings(CLEAN, opts), []);
+  assert.match(holdFindings(CLEAN.replace('2026-12-01','2026-10-01'), opts).join(), /expired/);
+  assert.match(holdFindings(CLEAN.replace('2026-12-01','2026-02-31'), opts).join(), /invalid review date/);
+  assert.match(holdFindings(CLEAN.replace('2026-12-01','2027-05-01'), opts).join(), /review horizon/);
+  assert.match(holdFindings(CLEAN.replace("      - dependency-name:", "      # hold-replacement: updater run\n      - dependency-name:"), opts).join(), /verify current operating receipt/);
+  assert.deepEqual(holdFindings("allow:\n  - dependency-name: 'y'\n", opts), []);
+  const another = CLEAN.replace("      - dependency-name: 'left-pad'", "      - dependency-name: 'left-pad'\n      # JOV-123 on 2026-11-01\n      - dependency-name: 'right-pad'");
+  assert.match(holdFindings(another, opts).join(), /right-pad missing target, blocker, evidence, accepted-owner, acceptance, next, review-by/);
 });
 
 test('unpinnedActions flags tags and skips local, docker and placeholders', () => {
@@ -110,4 +112,17 @@ test('a pnpm workspace root covers nested packages', async (t) => {
   });
   const fails = (await run({ ...r, now: NOW })).fails;
   assert.ok(!fails.some((f) => /not covered/.test(f)), fails.join('\n'));
+});
+
+test('scopes immediate qualification to existing dependencies and exact override names', async (t) => {
+  const source = { dependencies: { eve: '1.3.0', ordinary: '5.0.0' }, pnpm: { overrides: { chat: '4.44.0' } } };
+  const findings = async (cooldown) => (await run({ ...repo(t, {
+    '.github/dependabot.yml': CLEAN.replace('      default-days: 3', cooldown),
+    '.github/workflows/dependabot.yml': WORKFLOW,
+    'apps/web/package.json': JSON.stringify(source),
+  }), now: NOW })).fails;
+  const delayed = await findings('      default-days: 3');
+  assert.equal(delayed.filter(s => s.includes('release-age wait')).length, 2);
+  assert.deepEqual(await findings("      default-days: 3\n      exclude: ['eve', 'chat']"), []);
+  assert.deepEqual(await findings("      default-days: 3\n      include:\n        - 'ordinary'"), []);
 });
