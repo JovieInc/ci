@@ -28,6 +28,16 @@ export const overrideTarget = (key) => {
 };
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
+// Only a strictly lower exact stable pin is a rollback. A prerelease, ambiguous
+// prior selection or forward bump still needs an authenticated current target.
+function isRollback(from, to) {
+  const numeric = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  if (!numeric.test(from) || !numeric.test(to)) return false;
+  const before = from.split('.').map(BigInt), after = to.split('.').map(BigInt);
+  const difference = after.findIndex((part, i) => part !== before[i]);
+  return difference >= 0 && after[difference] < before[difference];
+}
+
 async function ageChecks(items, { fetch, now, timeoutMs }) {
   if (items.length > 400) return ['AGE: too many new resolutions to age-check; split the PR'];
   // Registry documents contain all version times; one request per package.
@@ -55,11 +65,10 @@ async function ageChecks(items, { fetch, now, timeoutMs }) {
           const published = Date.parse(doc.time?.[p.version]);
           const site = `${p.path}: ${pkg} ${p.from.join(', ') || '<absent>'} -> ${p.version}`;
           if (!Number.isFinite(published)) return [`AGE: ${site}: registry unreachable; fail closed for dependency changes (release time missing)`];
-          // Older ordinary resolutions (including an intentional rollback) keep the existing rule.
-          if (p.immediate && now - published < 3 * 86400_000) {
+          if (p.immediate) {
             try {
               const latest = latestStableNpm(pkg, doc, now);
-              if (latest.version !== p.version || latest.integrity !== p.integrity)
+              if (!p.exact || latest.version !== p.version || latest.integrity !== p.integrity)
                 throw new Error('candidate version or lockfile integrity differs from npm latest');
               return [];
             } catch (error) { return [`STABLE: ${site}: ${error.message}`]; }
@@ -121,15 +130,35 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
   const headNames = new Set(pairs.flatMap((p) => Object.values(p.head.importers).flatMap(Object.keys)));
   for (const { path, base: old, head } of pairs) {
     const { added, majors } = resolutionDiff(old.resolutions, head.resolutions);
-    for (const p of added) {
+    const changedTargets = new Set();
+    for (const [id, deps] of Object.entries(head.importers)) {
+      for (const [name, dep] of Object.entries(deps)) {
+        const prior = old.importers[id]?.[name];
+        if (prior && prior.version !== dep.version && immediateNames.has(name)) changedTargets.add(name + '@' + dep.version);
+      }
+    }
+    for (const [key, value] of Object.entries(head.overrides ?? {})) {
+      const name = overrideTarget(key);
+      if (old.overrides?.[key] && value !== old.overrides[key] && immediateNames.has(name)) changedTargets.add(name + '@' + value);
+    }
+    const targets = new Set(added);
+    for (const p of head.resolutions) if (changedTargets.has(p.name + '@' + p.version)) targets.add(p);
+    for (const p of targets) {
       const from = old.resolutions.filter((q) => q.name === p.name).map((q) => q.version);
-      // Require an existing dependency in the same importer (or an exact override),
-      // and require the candidate target itself to be pinned in the new lock.
-      const direct = Object.entries(head.importers).some(([id, deps]) =>
-        old.importers[id]?.[p.name] && deps[p.name]?.specifier === p.version && deps[p.name]?.version === p.version);
-      const overridden = Object.entries(head.overrides ?? {}).some(([key, value]) =>
-        overrideTarget(key) === p.name && from.includes(old.overrides?.[key]) && value === p.version);
-      ages.push({ ...p, from, path, immediate: from.length > 0 && immediateNames.has(p.name) && (direct || overridden) });
+      const previous = [];
+      let exact = true;
+      for (const [id, deps] of Object.entries(head.importers)) {
+        const prior = old.importers[id]?.[p.name];
+        if (!prior || deps[p.name]?.version !== p.version) continue;
+        if (prior.version !== p.version) previous.push(prior.version);
+        if (deps[p.name].specifier !== p.version) exact = false;
+      }
+      for (const [key, value] of Object.entries(head.overrides ?? {})) {
+        if (overrideTarget(key) === p.name && value === p.version && from.includes(old.overrides?.[key]))
+          previous.push(old.overrides[key]);
+      }
+      const immediate = immediateNames.has(p.name) && previous.some(prior => !exact || !isRollback(prior, p.version));
+      ages.push({ ...p, from, path, immediate, exact });
     }
     for (const p of majors) {
       const matches = declared.filter((d) => d.kind === 'Dependency-Upgrade' && d.name === p.name &&
@@ -181,7 +210,8 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
       fails.push(`LOCKFILE: ${locks.join(', ') || path}: ${path} dependencies ${JSON.stringify(oldDeps)} -> ${JSON.stringify(deps)}: lockfile missing or out of date`);
   }
   const labels = JSON.parse(env.PR_LABELS || '[]');
-  if (!labels.includes('security-advisory')) fails.push(...await ageChecks(ages, { fetch, now, timeoutMs }));
+  const checked = labels.includes('security-advisory') ? ages.filter(p => p.immediate) : ages;
+  fails.push(...await ageChecks(checked, { fetch, now, timeoutMs }));
   return { fails, warnings };
 }
 

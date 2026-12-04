@@ -239,7 +239,7 @@ test('registry fetch concurrency is capped at eight', async (t) => {
 test('eve major jumps load the migration gate and warn even when declared', async (t) => {
   const f = fixture(t, files({ eve: '0.47.7' }), files({ eve: '1.0.0' }));
   const r = await check(f, { PR_BODY: 'Dependency-Upgrade: eve 0.47.7 -> 1.0.0' });
-  assert.deepEqual(r.fails, []);
+  assert.ok(r.fails.every(finding => finding.startsWith('STABLE:')));
   assert.ok(r.warnings.includes('migration-gated: eve 0.47.7 -> 1.0.0 requires probe scripts/qualification/eve-legacy-import.mjs exit 0 (JOV-9613)'));
 });
 test('skip contexts and unrelated diffs have no network or manifest reads; empty PR_BODY opts in', async (t) => {
@@ -318,6 +318,15 @@ test('a new stable allowlisted pin needs a matching package, channel and lock in
     { ...doc, versions: { [to]: { ...record, dist: { ...record.dist, integrity: 'sha512-' + 'B'.repeat(85) + 'A==' } } } },
     { ...doc, time: { [to]: new Date(NOW + 500).toISOString() } },
   ]) assert.match((await check(target, {}, response(rejected))).fails.join(), /STABLE:/);
+  const old = { ...doc, time: { [to]: OLD } };
+  assert.deepEqual((await check(target, {}, response(old))).fails, []);
+  const stale = { ...old, 'dist-tags': { latest: '1.10.0' } };
+  assert.match((await check(target, {}, response(stale))).fails.join(), /STABLE:/);
+  assert.match((await check(target, { PR_LABELS: '["security-advisory"]' }, response(stale))).fails.join(), /STABLE:/);
+  const alreadyTransitive = fixture(t, files({ eve: from }, { 'node_modules/other/node_modules/eve': { version: to, integrity } }), qualified);
+  assert.match((await check(alreadyTransitive, {}, response(stale))).fails.join(), /STABLE:/);
+  const rollback = fixture(t, qualified, files({ eve: from }));
+  assert.deepEqual((await check(rollback)).fails, []);
   const netNew = fixture(t, files({}), qualified);
   assert.match((await check(netNew, { PR_BODY: 'Dependency-Add: eve' }, response(doc))).fails.join(), /younger than 3 days/);
 });
