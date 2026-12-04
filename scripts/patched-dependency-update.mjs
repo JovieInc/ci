@@ -221,6 +221,17 @@ export function checkLock(doc, candidate, related, patchPath) {
     throw Error('The patched target is absent from lockfile snapshots');
 }
 
+// A registry dist-tag can match an orphaned manifest key. Only report an
+// observed current source pin after checking the existing lock snapshot too.
+export function checkBaseLock(lock, entry, observation) {
+  const spec = entry.name + '@' + entry.from;
+  const integrity = observation.state === 'current'
+    ? observation.integrity : lock.packages?.[spec]?.resolution?.integrity;
+  if (typeof integrity !== 'string' || !/^sha512-[A-Za-z0-9+/]{85}[AQgw]==$/.test(integrity))
+    throw Error('Missing base package integrity for ' + spec);
+  checkLock(lock, { name: entry.name, to: entry.from, integrity }, [], entry.patch);
+}
+
 export function pinImporters(importers, name, from, to) {
   const changed = [];
   for (const [path, manifest] of importers) {
@@ -242,11 +253,12 @@ async function prepare(candidate, manifest, oldPath, config) {
   const targetPath = 'patches/' + candidate.name.replace('/', '__') + '@' + candidate.to + '.patch';
   if (lstatSync('patches').isSymbolicLink() || !lstatSync(oldPath).isFile() || existsSync(targetPath))
     throw Error('Unexpected patch file layout');
+  const initial = pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8'));
+  checkBaseLock(initial, { name: candidate.name, from: candidate.from, patch: oldPath }, candidate);
   const related = await companions(manifest, candidate, config);
   const failure = await checkArchive(candidate, oldPath);
   if (failure) process.stderr.write(failure);
 
-  const initial = pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8'));
   if (initial.lockfileVersion !== '9.0' || !Object.hasOwn(initial.importers ?? {}, '.'))
     throw Error('Incomplete base lockfile');
   const importers = new Map();
@@ -275,8 +287,19 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const manifest = json('package.json');
   const entries = patchedPackages(manifest).filter(entry => !process.env.PACKAGE_FILTER || entry.name === process.env.PACKAGE_FILTER);
   const policy = json(new URL('../canon/update-policy.json', import.meta.url));
-  if (command === 'discover') console.log(JSON.stringify(await discover(entries, policy)));
-  else if (command === 'prepare' || command === 'confirm') {
+  if (command === 'discover') {
+    const base = pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8'));
+    const byName = new Map(entries.map(entry => [entry.name, entry]));
+    const observed = await discover(entries, policy, async (name, from) => {
+      const candidate = await resolveRelease(name, from, policy);
+      const entry = byName.get(name);
+      if (!lstatSync(entry.patch).isFile() || realpathSync(entry.patch) !== resolve(entry.patch))
+        throw Error('Expected an existing base patch for ' + name);
+      checkBaseLock(base, entry, candidate);
+      return candidate;
+    });
+    console.log(JSON.stringify(observed));
+  } else if (command === 'prepare' || command === 'confirm') {
     const target = entries.find((item) => item.name === name && item.from === from);
     if (!target) throw Error('Target does not match a patched package on the trusted base');
     const config = JSON.parse(process.env.PATCH_COMPANION_OVERRIDES ?? '{}');

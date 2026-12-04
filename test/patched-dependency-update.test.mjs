@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   assessRelease,
   checkLock,
+  checkBaseLock,
   companionNames,
   discover,
   movePolicy,
@@ -101,4 +102,16 @@ test('checks companion origins and binds its SRI and the patch snapshot to the t
   assert.throws(() => checkLock(doc, one, [{ ...two, integrity: 'bad' }], 'patches/first.patch'));
   assert.throws(() => checkLock(doc, one, [two], 'patches/wrong.patch'));
   assert.throws(() => checkLock({ ...doc, snapshots: {} }, one, [two], 'patches/first.patch'));
+});
+
+test('a current source observation requires the existing exact patch path, snapshot and matching official integrity', () => {
+  const entry = { name: 'example', from: '1.0.0', patch: 'patches/example.patch' };
+  const spec = 'example@1.0.0';
+  const base = { lockfileVersion: '9.0', packages: { [spec]: { resolution: { integrity: sri } } },
+    patchedDependencies: { [spec]: { hash: 'abc', path: entry.patch } },
+    snapshots: { [spec + '(patch_hash=abc)']: {} } };
+  checkBaseLock(base, entry, { state: 'current', integrity: sri });
+  assert.throws(() => checkBaseLock(base, entry, { state: 'current', integrity: 'sha512-' + 'B'.repeat(85) + 'A==' }));
+  assert.throws(() => checkBaseLock({ ...base, snapshots: {} }, entry, { state: 'eligible' }));
+  assert.throws(() => checkBaseLock({ ...base, packages: {} }, entry, { state: 'eligible' }));
 });
