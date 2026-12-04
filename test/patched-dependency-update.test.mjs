@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  assessRelease,
+  checkLock,
+  companionNames,
+  discover,
+  movePolicy,
+  patchedPackages,
+  pinImporters
+} from '../scripts/patched-dependency-update.mjs';
+
+const sri = 'sha512-' + 'A'.repeat(86) + '==';
+const time = Date.parse('2026-12-04T00:00:00.000Z');
+const publishedAt = new Date(time).toISOString();
+const policy = {
+  immediateStable: { npm: ['eve'], minReleaseAgeDays: 0 },
+  tiers: { major: { minReleaseAgeDays: 7 }, minor: { minReleaseAgeDays: 3 }, patch: { minReleaseAgeDays: 1 } }
+};
+function registry(name, version) {
+  return {
+    name,
+    'dist-tags': { latest: version },
+    time: { [version]: publishedAt },
+    versions: {
+      [version]: {
+        name,
+        version,
+        dist: { integrity: sri, tarball: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz` }
+      },
+      '90.0.0': { name, version: '90.0.0' }
+    }
+  };
+}
+test('starts promoted existing integrations immediately and preserves compatibility review', () => {
+  const result = assessRelease('eve', '0.1.0', registry('eve', '0.2.0'), policy, time);
+  assert.equal(result.to, '0.2.0');
+  assert.equal(result.state, 'eligible');
+  assert.equal(result.compatibility, true);
+  assert.equal(assessRelease('eve', '0.0.1', registry('eve', '0.0.2'), policy, time).compatibility, true);
+  const other = assessRelease('other', '1.0.0', registry('other', '1.0.1'), policy, time);
+  assert.equal(other.state, 'deferred');
+  assert.equal(Date.parse(other.eligibleAt) - time, 86400000);
+});
+test('deprecation, rollback, and a missing version cannot silently become current', () => {
+  const doc = registry('eve', '1.0.0');
+  assert.throws(() => assessRelease('eve', '1.0.1', doc, policy, time));
+  doc.versions['1.0.0'].deprecated = 'withdrawn';
+  assert.throws(() => assessRelease('eve', '1.0.0', doc, policy, time));
+  delete doc.versions['1.0.0'];
+  assert.throws(() => assessRelease('eve', '1.0.0', doc, policy, time));
+});
+test('returns a complete package denominator despite a provider outage', async () => {
+  const rows = await discover(
+    [
+      { name: 'x', from: '1.0.0' },
+      { name: 'y', from: '1.0.0' }
+    ],
+    policy,
+    async (name) => {
+      if (name === 'x') throw Error('unavailable');
+      return { name, state: 'eligible' };
+    }
+  );
+  assert.deepEqual(
+    rows.observations.map((x) => x.state),
+    ['blocked', 'eligible']
+  );
+  assert.equal(rows.candidates.length, 1);
+  assert.equal(rows.blocked.length, 1);
+});
+test('moves all importer pins, exact patch paths and live overrides with unrelated policies preserved', () => {
+  const pkg = {
+    pnpm: {
+      patchedDependencies: { '@x/p@1.0.0': 'patches/old.patch' },
+      overrides: { '@x/p@0.9.0': '1.0.0', 'other>@x/p': '1.0.0', '@x/p@2.0.0': '2.1.0' }
+    }
+  };
+  const apps = new Map(
+    Array.from({ length: 5 }, (_, i) => ['app' + i, { dependencies: { '@x/p': i % 2 ? '^1.0.0' : '1.0.0' } }])
+  );
+  assert.equal(pinImporters(apps, '@x/p', '1.0.0', '1.1.0').length, 5);
+  for (const m of apps.values()) assert.equal(m.dependencies['@x/p'], '1.1.0');
+  movePolicy(pkg, '@x/p', '1.0.0', '1.1.0', 'patches/new.patch', true);
+  assert.deepEqual(patchedPackages(pkg), [{ name: '@x/p', from: '1.1.0', patch: 'patches/new.patch' }]);
+  assert.deepEqual(pkg.pnpm.overrides, { '@x/p@0.9.0': '1.1.0', 'other>@x/p': '1.1.0', '@x/p@2.0.0': '2.1.0' });
+});
+test('checks companion origins and binds its SRI and the patch snapshot to the target', () => {
+  const m = { pnpm: { overrides: { first: '1.0.0', second: '1.0.0' } } };
+  assert.deepEqual(companionNames(m, 'first', '1.0.0', { first: ['second'] }), ['second']);
+  assert.throws(() => companionNames(m, 'first', '1.0.0', { first: ['third'] }));
+  const one = { name: 'first', to: '1.0.1', integrity: sri },
+    two = { ...one, name: 'second' };
+  const doc = {
+    lockfileVersion: '9.0',
+    patchedDependencies: { 'first@1.0.1': { hash: 'abc', path: 'patches/first.patch' } },
+    packages: { 'first@1.0.1': { resolution: { integrity: sri } }, 'second@1.0.1': { resolution: { integrity: sri } } },
+    snapshots: { 'first@1.0.1(patch_hash=abc)': {} }
+  };
+  checkLock(doc, one, [two], 'patches/first.patch');
+  assert.throws(() => checkLock(doc, one, [{ ...two, integrity: 'bad' }], 'patches/first.patch'));
+  assert.throws(() => checkLock(doc, one, [two], 'patches/wrong.patch'));
+  assert.throws(() => checkLock({ ...doc, snapshots: {} }, one, [two], 'patches/first.patch'));
+});
