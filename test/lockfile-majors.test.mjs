@@ -239,7 +239,7 @@ test('registry fetch concurrency is capped at eight', async (t) => {
 test('eve major jumps load the migration gate and warn even when declared', async (t) => {
   const f = fixture(t, files({ eve: '0.47.7' }), files({ eve: '1.0.0' }));
   const r = await check(f, { PR_BODY: 'Dependency-Upgrade: eve 0.47.7 -> 1.0.0' });
-  assert.deepEqual(r.fails, []);
+  assert.ok(r.fails.every(finding => finding.startsWith('STABLE:')));
   assert.ok(r.warnings.includes('migration-gated: eve 0.47.7 -> 1.0.0 requires probe scripts/qualification/eve-legacy-import.mjs exit 0 (JOV-9613)'));
 });
 test('skip contexts and unrelated diffs have no network or manifest reads; empty PR_BODY opts in', async (t) => {
@@ -301,4 +301,63 @@ test('override keys resolve to the overridden package name', async () => {
   const { overrideTarget } = await import('../guards/plugins/lockfile-majors.mjs');
   assert.deepEqual(['sharp', 'react@19', 'a>ws', '@scope/x@^1', '@modelcontextprotocol/sdk'].map(overrideTarget),
     ['sharp', 'react', 'ws', '@scope/x', '@modelcontextprotocol/sdk']);
+});
+
+test('a new stable allowlisted pin needs a matching package, channel and lock integrity', async (t) => {
+  const from = '1.3.0', to = '1.9.0';
+  const integrity = 'sha512-' + 'A'.repeat(86) + '==';
+  const record = { name: 'eve', version: to, dist: { integrity, tarball: 'https://registry.npmjs.org/eve/-/eve-1.9.0.tgz' } };
+  const doc = { name: 'eve', 'dist-tags': { latest: to }, time: { [to]: new Date(NOW).toISOString() }, versions: { [to]: record } };
+  const qualified = files({ eve: to }, { 'node_modules/eve': { version: to, integrity } });
+  const target = fixture(t, files({ eve: from }), qualified);
+  const response = (metadata) => ({ fetch: async () => ({ ok: true, json: async () => metadata }) });
+  assert.deepEqual((await check(target, {}, response(doc))).fails, []);
+  for (const rejected of [
+    { ...doc, name: 'other' }, { ...doc, 'dist-tags': { latest: '1.9.0-beta.1' } },
+    { ...doc, versions: { [to]: { ...record, deprecated: 'withdrawn' } } },
+    { ...doc, versions: { [to]: { ...record, dist: { ...record.dist, integrity: 'sha512-' + 'B'.repeat(85) + 'A==' } } } },
+    { ...doc, time: { [to]: new Date(NOW + 500).toISOString() } },
+  ]) assert.match((await check(target, {}, response(rejected))).fails.join(), /STABLE:/);
+  const old = { ...doc, time: { [to]: OLD } };
+  assert.deepEqual((await check(target, {}, response(old))).fails, []);
+  const stale = { ...old, 'dist-tags': { latest: '1.10.0' } };
+  assert.match((await check(target, {}, response(stale))).fails.join(), /STABLE:/);
+  assert.match((await check(target, { PR_LABELS: '["security-advisory"]' }, response(stale))).fails.join(), /STABLE:/);
+  const alreadyTransitive = fixture(t, files({ eve: from }, { 'node_modules/other/node_modules/eve': { version: to, integrity } }), qualified);
+  assert.match((await check(alreadyTransitive, {}, response(stale))).fails.join(), /STABLE:/);
+  const rollback = fixture(t, qualified, files({ eve: from }));
+  assert.deepEqual((await check(rollback)).fails, []);
+  const netNew = fixture(t, files({}), qualified);
+  assert.match((await check(netNew, { PR_BODY: 'Dependency-Add: eve' }, response(doc))).fails.join(), /younger than 3 days/);
+});
+
+test('modern major compatibility stays separate from the legacy import hold', async (t) => {
+  const target = fixture(t, files({ eve: '1.9.0' }), files({ eve: '2.0.0' }));
+  const result = await check(target);
+  assert.match(result.fails.join(), /MAJOR:/);
+  assert.ok(result.warnings.every(w => !w.includes('legacy-import')));
+});
+
+test('requires the actual importer transition when a breaking resolution is already transitive', async (t) => {
+  for (const [from, to] of [['1.9.0', '2.0.0'], ['0.47.7', '0.48.0']]) {
+    const integrity = 'sha512-' + 'A'.repeat(86) + '==';
+    const dep = { version: to, integrity };
+    const target = fixture(t, files({ eve: from }, { 'node_modules/other/node_modules/eve': dep }),
+      files({ eve: to }, { 'node_modules/eve': dep }));
+    const fetch = async () => ({ ok: true, json: async () => ({ name: 'eve', 'dist-tags': { latest: to },
+      time: { [to]: OLD }, versions: { [to]: { name: 'eve', version: to, dist: { integrity,
+        tarball: 'https://registry.npmjs.org/eve/-/eve-' + to + '.tgz' } } } }) });
+    assert.match((await check(target, {}, { fetch })).fails.join(), /MAJOR:/);
+    assert.deepEqual((await check(target, { PR_BODY: 'Dependency-Upgrade: eve ' + from + ' -> ' + to }, { fetch })).fails, []);
+  }
+});
+
+test('requires a declaration when an exact override selects an already resolved major', async (t) => {
+  const pnpm = (version) => [
+    "lockfileVersion: '9.0'", 'overrides:', '  alpha: ' + version, 'importers:', '  .: {}',
+    'packages:', '  alpha@1.0.0: {}', '  alpha@2.0.0: {}', '',
+  ].join('\n');
+  const target = fixture(t, { 'pnpm-lock.yaml': pnpm('1.0.0') }, { 'pnpm-lock.yaml': pnpm('2.0.0') });
+  assert.match((await check(target)).fails.join(), /MAJOR:/);
+  assert.deepEqual((await check(target, { PR_BODY: 'Dependency-Upgrade: alpha 1.0.0 -> 2.0.0' })).fails, []);
 });

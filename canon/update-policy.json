@@ -1,6 +1,34 @@
 {
   "schema": "company-update-policy/v1",
   "note": "One auto-update policy for everything Jovie runs. Prose: policy/UPDATE-POLICY.md. Repo rules are checked in every consumer by guards/plugins/auto-update.mjs (shadow until each consumer is clean). The inventory lists every part of the stack, how it updates today and the guard on it; status gap means it does not yet update itself on this policy. Seeded 2026-11-22 from reads of JovieInc/Jovie, JovieInc/ci, JovieInc/summer-config, Vercel and Supabase.",
+  "immediateStable": {
+    "channel": "npm dist-tags.latest",
+    "minReleaseAgeDays": 0,
+    "npm": [
+      "eve",
+      "chat",
+      "@chat-adapter/shared",
+      "ai",
+      "@ai-sdk/gateway",
+      "@ai-sdk/openai-compatible",
+      "@ai-sdk/provider",
+      "@ai-sdk/react",
+      "@anthropic-ai/sdk",
+      "@vercel/analytics",
+      "@vercel/blob",
+      "@vercel/functions",
+      "@vercel/oidc",
+      "@vercel/toolbar",
+      "next",
+      "turbo",
+      "vercel",
+      "workflow"
+    ],
+    "tooling": {
+      "worker:eve": "eve"
+    },
+    "applicability": "Existing direct dependencies and exact overrides only. An allowlisted name alone does not authorize adding a component or enabling a model, account, entitlement or feature."
+  },
   "tiers": {
     "patch": { "autoMerge": "on green", "minReleaseAgeDays": 1 },
     "minor": { "autoMerge": "on green", "minReleaseAgeDays": 3, "note": "A 0.x minor is a breaking release and is handled as a major." },
@@ -9,10 +37,10 @@
   },
   "repoRules": {
     "updateConfig": "Each repo has .github/dependabot.yml (or a Renovate config) covering every ecosystem it ships.",
-    "cooldown": "Each npm and pip entry that opens version PRs sets a cooldown (minimum release age).",
+    "cooldown": "Ordinary npm and pip updates retain their configured release age. Exempt already-used immediateStable npm packages from waiting; verify stable-channel promotion before qualification.",
     "actionPins": "Each third-party action is pinned to a full 40-character commit SHA with a version comment.",
     "autoMergeLane": "Each repo has a workflow that lands Dependabot patch and minor PRs on green.",
-    "holdExpiry": "Each ignore (hold) carries a dated re-evaluate note or a Linear key; a dated hold older than maxHoldAgeDays is drift.",
+    "holdExpiry": "Each ignore identifies the target, reproduced blocker, accepted owner, evidence, next action and review deadline. A claimed replacement path needs a qualified operating receipt. An expired hold reopens qualification.",
     "nodeLts": "The pinned Node major (.nvmrc or .node-version) is the current Active LTS major.",
     "wranglerCompat": "A Cloudflare Worker's compatibility_date is no older than wranglerMaxAgeDays."
   },
@@ -26,7 +54,7 @@
     { "id": "jovie-node", "what": "Node runtime pin for Jovie (.nvmrc, runner image)", "updates": "node-runtime-freshness daily opens a pin PR", "guard": "node-runtime-compatibility; Node 26 promotion waits on a runner image rebuild on Gem", "status": "gap", "next": "rebake the runner image with Node 26 so the pin can move" },
     { "id": "jovie-web-deploy", "what": "jov.ie on Vercel (project jovie)", "updates": "every main merge ships through production-release", "guard": "canary health gate, staged promote, rollback gates", "status": "covered" },
     { "id": "jovie-desktop", "what": "Jovie desktop app (Electron, apps/desktop)", "updates": "electron-updater from GitHub release feeds; Electron majors one PR each", "guard": "desktop-release + desktop-dogfood", "status": "covered" },
-    { "id": "summer-npm", "what": "Summer runtime npm dependencies (summer-config apps/summer)", "updates": "Dependabot weekly from 2026-11-22", "guard": "summer-config ci (strict) + company guards; eve gated by canon/dependency-migration-gates.json", "status": "covered" },
+    { "id": "summer-npm", "what": "Summer runtime npm dependencies (summer-config apps/summer)", "updates": "Dependabot weekly; patched Eve and Chat are excluded", "guard": "summer-config ci + company guards", "status": "gap", "next": "Qualify the existing patch-aware path on Eve and Chat and verify each package through authenticated runtime readback." },
     { "id": "summer-actions", "what": "summer-config GitHub Actions", "updates": "Dependabot weekly from 2026-11-22, SHA pinned", "guard": "auto-update guard", "status": "covered" },
     { "id": "summer-python", "what": "summer-config Python test tools (requirements-test.txt)", "updates": "Dependabot weekly from 2026-11-22", "guard": "summer-config ci", "status": "covered" },
     { "id": "summer-workers", "what": "Summer Cloudflare Workers (summer-store, workers-ai-gateway)", "updates": "compatibility_date set by hand", "guard": "wranglerCompat rule", "status": "gap", "next": "agent bumps compatibility_date when the guard flags it" },

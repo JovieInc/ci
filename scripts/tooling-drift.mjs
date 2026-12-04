@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { latestStableNpm } from '../guards/lib/stable-npm.mjs';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REGISTRY = join(HERE, '..', 'canon', 'tooling.json');
 const KINDS = ['skill', 'plugin', 'mcp', 'cli', 'hook', 'worker'];
@@ -41,7 +43,14 @@ export function versionReport(reg, readback, upstream, policy, now = new Date())
     const latest = versionParts(release?.version);
     const releasedAt = utcDate(release?.releasedDate);
     const observedValid = observed && observedAt <= now.getTime();
-    const upstreamValid = latest && releasedAt <= now.getTime() && typeof release.security === 'boolean';
+    const immediate = policy.immediateStable?.tooling?.[e.id];
+    let upstreamValid = latest && releasedAt <= now.getTime() && typeof release.security === 'boolean';
+    if (immediate && upstreamValid) {
+      try {
+        const verified = latestStableNpm(immediate, release.npm, now.getTime());
+        upstreamValid = verified.version === release.version && verified.publishedAt.slice(0, 10) === release.releasedDate;
+      } catch { upstreamValid = false; }
+    }
     const result = {
       id: e.id, declaredVersion, pinSource, updateChannel,
       observedVersion: observedValid ? installed.version : null,
@@ -57,7 +66,7 @@ export function versionReport(reg, readback, upstream, policy, now = new Date())
     let tier = firstDifference === 1 ? 'minor' : 'patch';
     if (breaking) tier = 'major';
     if (release.security) tier = 'security';
-    const eligibleAt = releasedAt + policy.tiers[tier].minReleaseAgeDays * DAY_MS;
+    const eligibleAt = releasedAt + (immediate ? policy.immediateStable.minReleaseAgeDays : policy.tiers[tier].minReleaseAgeDays) * DAY_MS;
     if (now.getTime() < eligibleAt) return { ...result, status: 'cooldown', tier };
     if (observedAt < eligibleAt) return { ...result, status: 'readback-before-eligibility', tier };
     return { ...result, status: 'drift', tier };

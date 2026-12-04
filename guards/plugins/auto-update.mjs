@@ -4,10 +4,10 @@
 //   1. an update config exists (.github/dependabot.yml or a Renovate config),
 //   2. each shipped ecosystem (npm, pip, docker, github-actions) has an entry,
 //      and each package.json with dependencies sits under an npm directory,
-//   3. npm/pip entries that open version PRs set a cooldown (min release age),
+//   3. ordinary version updates retain their cooldown and immediate-stable names are exempt,
 //   4. third-party `uses:` refs are full 40-char SHAs,
 //   5. a workflow lands Dependabot PRs (fetch-metadata or the shared wrapper),
-//   6. each ignore (hold) cites a date or a Linear key; dated holds expire,
+//   6. each hold identifies a reproduced blocker, owner, target and review trigger,
 //   7. .nvmrc / .node-version major is the Active LTS major,
 //   8. wrangler compatibility_date is not stale.
 // Registered in shadow (warnings) until consumers are clean, then ratchet.
@@ -28,18 +28,34 @@ export function parseDependabot(text) {
   const entries = [];
   let cur = null;
   let list = null;
+  let cooldownIndent = null;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\s+#.*$/, '');
     let m;
     if ((m = line.match(/^\s*-\s*package-ecosystem:\s*['"]?([\w-]+)['"]?/))) {
-      cur = { ecosystem: m[1], directories: [], cooldown: false, limit: null };
-      entries.push(cur); list = null; continue;
+      cur = { ecosystem: m[1], directories: [], cooldown: false, cooldownInclude: [], cooldownExclude: [], limit: null };
+      entries.push(cur); list = null; cooldownIndent = null; continue;
     }
-    if (!cur) continue;
+    if (!cur || !line.trim() || line.trimStart().startsWith('#')) continue;
+    const indent = line.length - line.trimStart().length;
+    if (cooldownIndent !== null && indent <= cooldownIndent) { cooldownIndent = null; list = null; }
+    if (cooldownIndent !== null) {
+      const patterns = line.match(/^\s*(include|exclude):\s*(.*)$/);
+      if (patterns) {
+        list = patterns[1] === 'include' ? 'cooldownInclude' : 'cooldownExclude';
+        if (patterns[2]) {
+          const values = patterns[2].match(/^\[(.*)\]$/);
+          if (values) cur[list].push(...values[1].split(',').map(value => value.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean));
+        }
+      } else if (list && (m = line.match(/^\s*-\s*['"]?([^'"\s]+)['"]?\s*$/))) {
+        cur[list].push(m[1]);
+      } else list = null;
+      continue;
+    }
     if ((m = line.match(/^\s*directory:\s*['"]?([^'"\s]+)['"]?/))) { cur.directories.push(m[1]); list = null; continue; }
     if (/^\s*directories:\s*$/.test(line)) { list = 'dirs'; continue; }
     if (list === 'dirs' && (m = line.match(/^\s*-\s*['"]?([^'"\s]+)['"]?\s*$/))) { cur.directories.push(m[1]); continue; }
-    if (/^\s*cooldown:/.test(line)) cur.cooldown = true;
+    if (/^\s*cooldown:/.test(line)) { cur.cooldown = true; cooldownIndent = indent; list = null; continue; }
     if ((m = line.match(/^\s*open-pull-requests-limit:\s*(\d+)/))) cur.limit = Number(m[1]);
     if (/^\s*[\w-]+:/.test(line)) list = null;
   }
@@ -54,33 +70,48 @@ const covers = (entryDir, dir, isWorkspace) => {
   return isWorkspace(e) && (e === '/' ? true : dir.startsWith(`${e}/`));
 };
 
-/** Holds: each `dependency-name` under ignore needs a date or Linear key nearby. */
+const packageMatches = (pattern, name) => new RegExp('^' + pattern.split('*').map(part =>
+  part.replace(/[^a-zA-Z0-9/@_-]/g, char => '\\' + char)).join('.*') + '$').test(name);
+
+// Ignore metadata belongs to the individual item, immediately above dependency-name.
+// The guard reads committed policy offline. A claimed replacement needs verification
+// from its existing runtime evidence store before anyone can count the package covered.
 export function holdFindings(text, { now, maxAgeDays }) {
-  const lines = text.split('\n');
   const out = [];
-  lines.forEach((line, i) => {
-    const m = line.match(/^\s*-\s*dependency-name:\s*['"]?([^'"\s]+)/);
-    if (!m) return;
-    let date = null;
-    let linear = false;
-    for (let j = i; j >= Math.max(0, i - 40); j--) {
-      const l = lines[j];
-      // Stop at the list start, the entry's ecosystem or the previous hold, so a
-      // hold never borrows another hold's note.
-      if (j < i && /^\s*(ignore:|-\s*package-ecosystem:|-\s*dependency-name:)/.test(l)) break;
-      if (!/#/.test(l)) continue;
-      const comment = l.slice(l.indexOf('#'));
-      if (/\bJOV-\d+\b|linear\.app\//.test(comment)) linear = true;
-      const d = comment.match(/\b(20\d\d-\d\d-\d\d)\b/);
-      if (d && !date) date = d[1];
+  let ignoreIndent = null;
+  let notes = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    const indent = raw.length - raw.trimStart().length;
+    if (!line) continue;
+    if (/^ignore:(?:\s+#.*)?$/.test(line)) { ignoreIndent = indent; notes = []; continue; }
+    if (ignoreIndent === null) continue;
+    if (line.startsWith('#')) { notes.push(line.slice(1).trim()); continue; }
+    const item = line.match(/^-\s*dependency-name:\s*['"]?([^'"\s#]+)/);
+    if (indent < ignoreIndent || (indent === ignoreIndent && !item)) { ignoreIndent = null; notes = []; continue; }
+    if (item) {
+      const name = item[1];
+      const hold = Object.fromEntries(notes.flatMap(note => {
+        const field = note.match(/^hold-([a-z-]+):\s*(\S.*)$/);
+        return field ? [[field[1], field[2]]] : [];
+      }));
+      const missing = ['target', 'blocker', 'evidence', 'accepted-owner', 'acceptance', 'next', 'review-by']
+        .filter(key => !hold[key]);
+      if (missing.length) out.push('hold on ' + name + ' missing ' + missing.join(', '));
+      if (hold['review-by']) {
+        const date = hold['review-by'];
+        const deadline = Date.parse(date + 'T00:00:00Z');
+        if (!Number.isFinite(deadline) || new Date(deadline).toISOString().slice(0, 10) !== date)
+          out.push('hold on ' + name + ' has an invalid review date');
+        else if (deadline < Math.floor(now / DAY) * DAY)
+          out.push('hold on ' + name + ' expired ' + date + '; requalify or escalate the blocker');
+        else if (deadline > now + maxAgeDays * DAY)
+          out.push('hold on ' + name + ' exceeds the review horizon of ' + maxAgeDays + ' days');
+      }
+      if (hold.replacement) out.push('hold on ' + name + ': verify current operating receipt for ' + hold.replacement + ' before counting coverage');
     }
-    if (date) {
-      const age = Math.floor((now - Date.parse(`${date}T00:00:00Z`)) / DAY);
-      if (age > maxAgeDays) out.push(`hold on ${m[1]} dated ${date} is ${age} days old (limit ${maxAgeDays}); re-evaluate and drop or re-date it`);
-    } else if (!linear) {
-      out.push(`hold on ${m[1]} has no dated re-evaluate note or Linear key`);
-    }
-  });
+    notes = [];
+  }
   return out;
 }
 
@@ -127,6 +158,7 @@ export async function run({ cwd = '.', now = Date.now(), files } = {}) {
       const pkg = `${base}package.json`;
       try { return list.includes(pkg) && Boolean(JSON.parse(read(pkg)).workspaces); } catch { return false; }
     };
+    const npmManifests = [];
     const need = new Map(); // ecosystem -> [dirs]
     const add = (eco, f) => need.set(eco, [...(need.get(eco) ?? []), norm(posix.dirname(f))]);
     for (const f of list) {
@@ -134,7 +166,10 @@ export async function run({ cwd = '.', now = Date.now(), files } = {}) {
       if (b === 'package.json') {
         let pkg = {};
         try { pkg = JSON.parse(read(f)); } catch { continue; }
-        if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies }).length) add('npm', f);
+        const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
+        if (names.length) add('npm', f);
+        const overrides = Object.keys(pkg.pnpm?.overrides ?? {}).filter(key => policy.immediateStable.npm.includes(key));
+        npmManifests.push({ dir: norm(posix.dirname(f)), names: [...names, ...overrides] });
       } else if (/^requirements[\w.-]*\.txt$/.test(b) || b === 'pyproject.toml') add('pip', f);
       else if (/^Dockerfile/.test(b)) add('docker', f);
     }
@@ -148,7 +183,17 @@ export async function run({ cwd = '.', now = Date.now(), files } = {}) {
       }
     }
     for (const e of entries) {
-      if (['npm', 'pip'].includes(e.ecosystem) && e.limit !== 0 && !e.cooldown) fails.push(`${depPath}: ${e.ecosystem} ${e.directories.join(',')} has no cooldown (minimum release age)`);
+      if (!['npm', 'pip'].includes(e.ecosystem) || e.limit === 0) continue;
+      const names = new Set(e.ecosystem === 'npm' ? npmManifests.filter(m =>
+        e.directories.some(dir => covers(dir, m.dir, isWorkspace))).flatMap(m => m.names) : []);
+      if (!e.cooldown && (!names.size || [...names].some(name => !policy.immediateStable.npm.includes(name))))
+        fails.push(`${depPath}: ${e.ecosystem} ${e.directories.join(',')} has no cooldown for ordinary updates`);
+      for (const name of names) {
+        if (e.cooldown && policy.immediateStable.npm.includes(name) &&
+            (!e.cooldownInclude.length || e.cooldownInclude.some(p => packageMatches(p, name))) &&
+            !e.cooldownExclude.some(p => packageMatches(p, name)))
+          fails.push(`${depPath}: ${name} in ${e.directories.join(',')} is subject to a release-age wait; exempt it for immediate qualification`);
+      }
     }
     fails.push(...holdFindings(text, { now, maxAgeDays: maxHoldAgeDays }).map((x) => `${depPath}: ${x}`));
     const lane = workflows.some((f) => /dependabot\/fetch-metadata|JovieInc\/ci\/\.github\/workflows\/dependabot-auto-merge\.yml/.test(read(f)));

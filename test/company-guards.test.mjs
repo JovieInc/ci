@@ -142,9 +142,9 @@ test('tooling: registry valid; drift flags unregistered and missing', () => {
   assert.ok(diffTooling(tooling, { mcp: [] }).missing.includes(e.id));
 });
 
-test('tooling: version drift requires post-cooldown runtime evidence and classifies tier', () => {
+test('tooling: ordinary tooling drift requires post-cooldown runtime evidence and classifies tier', () => {
   const policy = JSON.parse(readFileSync(new URL('../canon/update-policy.json', import.meta.url)));
-  const id = 'worker:eve';
+  const id = 'cli:gh';
   const registry = { entries: tooling.entries.filter(entry => entry.id === id) };
   const latest = { version: '0.48.0', releasedDate: '2026-11-10', security: false };
   const upstream = { [id]: latest };
