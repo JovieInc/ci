@@ -40,7 +40,8 @@ a long run that keeps shipping is not waste. The policy only prices the result.
 
 ## HANDOFF.md
 
-For a fresh session that has only this file: the goal in Tim's words, the state
+The shared copy is the `## Handoff v1` section of the Linear issue
+([HANDOFF.md](HANDOFF.md)), so Codex and Summer can resume it too. For a fresh session that has only this file: the goal in Tim's words, the state
 of each step, every open PR (repo, number, branch, what it waits on, whether to
 resubscribe), Tim's rules and limits for the task, decisions and why, what was
 ruled out, and the exact next step with its trigger.

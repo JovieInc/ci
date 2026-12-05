@@ -45,6 +45,9 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   Correctness calls ship on green without asking; check an ask with
   `lib/tim-ask.mjs` before it goes to Tim.
 
+- Handoff: `canon/HANDOFF.md` (applies in full). Open work keeps a `## Handoff v1`
+  section on its Linear issue so any agent can resume it.
+
 - Usage budget: `canon/AGENT-BUDGET.md` (applies in full). Budgets and cost per
   shipped outcome, not hard caps; restart from notes past a fraction of your
   context window; wakes carry work. Model, effort and run length stay yours.
