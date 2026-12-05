@@ -62,3 +62,12 @@ test('cli exits 1 on problems and 0 when resumable', () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /missing "## Handoff v1"/);
 });
+
+// Deliberate red before the fix: Linear rewrites "- " bullets as "* " and adds
+// blank lines after headings, which the first checker rejected.
+test('a handoff as Linear stores it still passes', () => {
+  const linear = good
+    .replace(/^- /gm, '* ')
+    .replace(/^(###? .*)$/gm, '$1\n');
+  assert.deepEqual(checkHandoff(linear), []);
+});
