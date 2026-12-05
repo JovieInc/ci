@@ -71,3 +71,17 @@ test('a handoff as Linear stores it still passes', () => {
     .replace(/^(###? .*)$/gm, '$1\n');
   assert.deepEqual(checkHandoff(linear), []);
 });
+
+test('a handoff saved with Windows line endings still passes', async () => {
+  const { checkHandoff } = await import('../lib/handoff.mjs');
+  const text = [
+    '## Handoff v1',
+    '- Goal: ship it',
+    '- Owner: codex',
+    '- Next: open the PR',
+    '- Trigger: now',
+    '- Updated: 2026-12-05T23:40Z by claude',
+    '### State', 'started', '### Open PRs', 'none', '### Rules', 'none', '### Decisions', 'none', '',
+  ].join('\r\n');
+  assert.deepEqual(checkHandoff(text), []);
+});
