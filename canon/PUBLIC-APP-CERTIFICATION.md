@@ -106,7 +106,12 @@ profile, tracker registry, customer channels, waste and capacity ids.
   passing receipt.
 - Receipts are data, not code: the runner records them as a GitHub deployment
   on the app repo (environment `certification`, status `success` only for a
-  certified receipt, payload = receipt digest and summary). The guard reads
-  them from there.
+  certified receipt, payload = authenticated receipt digest and limited
+  summary). The guard verifies new summaries against the deployment repository,
+  app, commit and receipt time. Set `CERT_RECEIPT_DIR` on the certification
+  runner to keep full signed receipts in an existing private evidence directory.
+  Each receipt is retained under its digest and verified on retry.
+  After updating the consumer workflow pin, run certification again to publish
+  a v2 summary from signed stage evidence.
 - New apps get an `enforceFrom` date at registration (default: 7 days).
   Before it, a missing receipt warns; after it, it fails.

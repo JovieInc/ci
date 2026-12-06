@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { validateConfig } from '../certify/config.mjs';
 import { receiptDigest } from '../certify/receipt.mjs';
+import { signDeploymentSummary } from '../certify/deployment-summary.mjs';
 import { check } from '../guards/plugins/public-app-certification.mjs';
 import { classify, receiptVerdict } from '../scripts/public-app-scan.mjs';
 import { plan, writePlanned } from '../templates/public-app/bootstrap.mjs';
@@ -16,6 +17,21 @@ const registry = JSON.parse(readFileSync(new URL('../canon/public-apps.json', im
 const resources = JSON.parse(readFileSync(new URL('../canon/resources.json', import.meta.url)));
 const consumers = JSON.parse(readFileSync(new URL('../canon/consumers.json', import.meta.url)));
 const SHA = 'a'.repeat(40);
+
+test('a deployment summary is checked without downloading private receipt evidence', () => {
+  const now = Date.parse('2026-11-02T00:00:00Z');
+  const app = { id: 'demo-app', repo: 'example/app', stage: 'public' };
+  const key = 'synthetic-certification-test-key';
+  const payload = signDeploymentSummary({ app: app.id, sha: SHA, runId: 'run-52',
+    verdict: 'certified', finishedAt: '2026-11-01T00:00:00Z' }, { repository: app.repo, digest: 'b'.repeat(64), key });
+  const latest = { payload, repository: app.repo, sha: SHA, ref: SHA, state: 'success', createdAt: '2026-11-01T01:00:00Z' };
+  assert.equal(receiptVerdict({ app, latest, key, now, maxAgeDays: 7 }).ok, true);
+  assert.equal(receiptVerdict({ app, latest, key: 'wrong-key', now, maxAgeDays: 7 }).ok, false);
+  assert.equal(receiptVerdict({ app, latest: { ...latest, sha: 'c'.repeat(40) }, key, now, maxAgeDays: 7 }).ok, false);
+  assert.equal(receiptVerdict({ app, latest: { ...latest, repository: 'example/other' }, key, now, maxAgeDays: 7 }).ok, false);
+  const legacy = { ...latest, payload: { ...payload, schema: 'company.certification-deployment/v1' } };
+  assert.equal(receiptVerdict({ app, latest: legacy, key, now, maxAgeDays: 7 }).ok, false);
+});
 const NOW = Date.parse('2026-11-01T00:00:00Z');
 const RECEIPT_KEY = 'synthetic-public-app-receipt-key';
 

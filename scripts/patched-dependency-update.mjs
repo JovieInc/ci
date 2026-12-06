@@ -1,7 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  createWriteStream,
   existsSync,
   lstatSync,
   mkdtempSync,
@@ -13,11 +12,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
 import { majorKey, pnpmMapping } from '../guards/lib/lockfile.mjs';
+import { boundedJson, checkArchive } from './package-archive.mjs';
 import { latestStableNpm } from '../guards/lib/stable-npm.mjs';
+import { checkResolutionInputs, pnpmEnvironment } from './pnpm-resolution-security.mjs';
+import { verifyQualificationRun } from './patch-qualification-evidence.mjs';
 
 const registry = 'https://registry.npmjs.org';
 const npmName = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
@@ -25,7 +25,6 @@ const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const sections = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const writeJson = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
-
 export function assessRelease(name, from, doc, policy, now = Date.now()) {
   if (!stable.test(from) || !from.split('.').every((n) => Number.isSafeInteger(Number(n))))
     throw Error('Invalid base version');
@@ -52,9 +51,13 @@ async function response(url) {
   return res;
 }
 
+async function responseJson(url) {
+  return boundedJson(await response(url));
+}
+
 async function registryDocument(name) {
   if (!npmName.test(name)) throw Error('Invalid npm package identity');
-  return (await response(registry + '/' + encodeURIComponent(name))).json();
+  return responseJson(registry + '/' + encodeURIComponent(name));
 }
 
 async function resolveRelease(name, from, policy) {
@@ -63,9 +66,7 @@ async function resolveRelease(name, from, policy) {
   if (Object.hasOwn(sources, name)) {
     const [repo, prefix] = sources[name];
     const tag = prefix + candidate.to;
-    const record = await (
-      await response(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`)
-    ).json();
+    const record = await responseJson(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`);
     const time = Date.parse(record.published_at);
     if (
       record.tag_name !== tag ||
@@ -127,39 +128,6 @@ async function exactRelease(name, from, to, integrity, policy) {
   if (observed.state !== 'eligible' || observed.to !== to || observed.integrity !== integrity)
     throw Error('Release superseded or integrity changed');
   return observed;
-}
-
-export async function checkArchive(candidate, patch) {
-  const directory = mkdtempSync(join(tmpdir(), 'qualify-npm-'));
-  try {
-    const hash = createHash('sha512');
-    const digest = new Transform({
-      transform(bytes, _, done) {
-        hash.update(bytes);
-        done(null, bytes);
-      }
-    });
-    const archive = join(directory, 'upstream.tgz');
-    await pipeline((await response(candidate.tarball)).body, digest, createWriteStream(archive, { flags: 'wx' }));
-    if ('sha512-' + hash.digest('base64') !== candidate.integrity) throw Error('Tarball SHA-512 mismatch');
-    execFileSync('tar', ['-xzf', archive, '--no-same-owner', '--no-same-permissions'], { cwd: directory });
-    const payload = join(directory, 'package');
-    const packedManifest = join(payload, 'package.json');
-    if (realpathSync(packedManifest) !== packedManifest || !lstatSync(packedManifest).isFile())
-      throw Error('Unexpected linked npm manifest');
-    const pkg = json(packedManifest);
-    if (pkg.name !== candidate.name || pkg.version !== candidate.to) throw Error('Packed manifest identity mismatch');
-    const applied = spawnSync('git', ['apply', '--check', '--verbose', resolve(patch)], {
-      cwd: payload,
-      encoding: 'utf8'
-    });
-    if (applied.error) throw applied.error;
-    if (applied.status === 0) return '';
-    if (applied.status !== 1 || !applied.stderr) throw Error('Could not check patch applicability');
-    return applied.stderr;
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 }
 
 export function companionNames(manifest, name, from, config) {
@@ -255,10 +223,6 @@ async function prepare(candidate, manifest, oldPath, config) {
     throw Error('Unexpected patch file layout');
   const initial = pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8'));
   checkBaseLock(initial, { name: candidate.name, from: candidate.from, patch: oldPath }, candidate);
-  const related = await companions(manifest, candidate, config);
-  const failure = await checkArchive(candidate, oldPath);
-  if (failure) process.stderr.write(failure);
-
   if (initial.lockfileVersion !== '9.0' || !Object.hasOwn(initial.importers ?? {}, '.'))
     throw Error('Incomplete base lockfile');
   const importers = new Map();
@@ -268,17 +232,36 @@ async function prepare(candidate, manifest, oldPath, config) {
     if (actual === '..' || actual.startsWith('..' + sep) || actual !== file) throw Error('Invalid importer ' + key);
     importers.set(file, key === '.' ? manifest : json(file));
   }
+  const workspaceSource = existsSync('pnpm-workspace.yaml') ? readFileSync('pnpm-workspace.yaml', 'utf8') : '';
+  const workspace = pnpmMapping(workspaceSource);
+  const npmrc = existsSync('.npmrc') ? readFileSync('.npmrc', 'utf8') : '';
+  checkResolutionInputs(initial, importers.values(), workspace, npmrc, workspaceSource);
+  const related = await companions(manifest, candidate, config);
+  const failure = await checkArchive(candidate, oldPath, response);
+  if (failure) process.stderr.write(failure);
+
   const { name, from, to } = candidate;
   const moved = pinImporters(importers, name, from, to);
   movePolicy(manifest, name, from, to, targetPath, moved.length > 0);
   for (const other of related) manifest.pnpm.overrides[other.name] = other.to;
   for (const file of new Set(['package.json', ...moved])) writeJson(file, importers.get(file));
   renameSync(oldPath, targetPath);
-  const args = ['--ignore-scripts', '--ignore-pnpmfile', '--registry=' + registry];
-  if (!existsSync('pnpm-workspace.yaml')) args.push('--ignore-workspace');
-  execFileSync('pnpm', ['install', '--lockfile-only', '--no-frozen-lockfile', ...args], { stdio: 'inherit' });
-  checkLock(pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8')), candidate, related, targetPath);
-  if (!failure) execFileSync('pnpm', ['install', '--frozen-lockfile', ...args], { stdio: 'inherit' });
+  const configDirectory = mkdtempSync(join(tmpdir(), 'qualify-pnpm-config-'));
+  try {
+    const configFile = join(configDirectory, 'npmrc');
+    writeFileSync(configFile, 'registry=' + registry + '/\nstrict-ssl=true\n');
+    const args = ['--ignore-scripts', '--ignore-pnpmfile', '--strict-ssl=true', '--registry=' + registry,
+      '--userconfig=' + configFile, '--globalconfig=' + configFile];
+    if (!existsSync('pnpm-workspace.yaml')) args.push('--ignore-workspace');
+    const options = { stdio: 'inherit', env: pnpmEnvironment(process.env, configFile) };
+    execFileSync('pnpm', ['install', '--lockfile-only', '--no-frozen-lockfile', ...args], options);
+    const updated = pnpmMapping(readFileSync('pnpm-lock.yaml', 'utf8'));
+    checkResolutionInputs(updated, importers.values(), workspace, npmrc, workspaceSource);
+    checkLock(updated, candidate, related, targetPath);
+    if (!failure) execFileSync('pnpm', ['install', '--frozen-lockfile', ...args], options);
+  } finally {
+    rmSync(configDirectory, { recursive: true, force: true });
+  }
   return { ...candidate, companions: related, failure, frozenInstall: !failure };
 }
 
@@ -304,10 +287,23 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     if (!target) throw Error('Target does not match a patched package on the trusted base');
     const config = JSON.parse(process.env.PATCH_COMPANION_OVERRIDES ?? '{}');
     const candidate = await exactRelease(name, from, to, integrity, policy);
-    const receipt = join(process.env.RUNNER_TEMP, 'patched-dependency-result.json');
-    if (command === 'prepare') writeJson(receipt, await prepare(candidate, manifest, target.patch, config));
+    if (command === 'prepare') {
+      const receipt = join(process.env.RUNNER_TEMP, 'patched-dependency-result.json');
+      writeJson(receipt, await prepare(candidate, manifest, target.patch, config));
+    }
     else {
-      const result = json(receipt);
+      const env = process.env;
+      if (!env.PATCH_QUALIFICATION_ARTIFACT) throw Error('PATCH_QUALIFICATION_ARTIFACT is required');
+      const artifact = resolve(env.PATCH_QUALIFICATION_ARTIFACT);
+      const evidence = json(join(artifact, 'receipt.json'));
+      await verifyQualificationRun(evidence, {
+        repo: env.GITHUB_REPOSITORY, base: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+        runId: env.PATCH_QUALIFICATION_RUN_ID, attempt: env.PATCH_QUALIFICATION_RUN_ATTEMPT,
+        approvedSha: env.PATCH_QUALIFIER_PIN, token: env.GITHUB_TOKEN,
+      });
+      const diffDigest = createHash('sha256').update(readFileSync(join(artifact, 'candidate.patch'))).digest('hex');
+      if (diffDigest !== evidence.diffSha256) throw Error('Qualification patch digest does not match its receipt');
+      const result = evidence.candidate;
       for (const field of Object.keys(candidate))
         if (result[field] !== candidate[field]) throw Error('Stale candidate receipt: ' + field);
       if (JSON.stringify(result.companions) !== JSON.stringify(await companions(manifest, candidate, config)))

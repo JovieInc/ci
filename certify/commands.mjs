@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { loadConfig, validateConfig } from './config.mjs';
 import { crawl, loadRegistry } from './privacy/privacy-inventory.mjs';
 import { buildRecord, toMarkdown } from './privacy/privacy-check.mjs';
-import { buildReceipt, signReceipt, publishReceipt } from './receipt.mjs';
+import { buildReceipt, signReceipt, publishReceipt, retainReceipt } from './receipt.mjs';
 
 export async function runCommand(cmd, args, { cwd = process.cwd(), env = process.env,
   crawlFn = crawl, publishFn = publishReceipt } = {}) {
@@ -54,6 +54,8 @@ export async function runCommand(cmd, args, { cwd = process.cwd(), env = process
         privacy: env.CERT_PRIVACY_EVIDENCE_PUBLIC_KEY,
         buyer: env.CERT_BUYER_EVIDENCE_PUBLIC_KEY,
       }, key: env.CERT_RECEIPT_SIGNING_KEY, judgeSigningKey: env.CERT_JUDGE_SIGNING_KEY });
+    const receiptDirectory = values['receipt-dir'] ?? env.CERT_RECEIPT_DIR;
+    if (receiptDirectory) retainReceipt(signed, resolve(cwd, receiptDirectory));
     const result = await publishFn(signed, { repo: repository, sha: env.GITHUB_SHA, runId: env.GITHUB_RUN_ID,
       token: env.GITHUB_TOKEN, key: env.CERT_RECEIPT_SIGNING_KEY });
     if (values.out) write({ receipt: signed, ...result });

@@ -11,6 +11,7 @@
 //    reads the GitHub API, so PR runs skip it and stay hermetic; the daily run
 //    keeps one open issue while any public app lacks a fresh passing receipt.
 import { readFileSync } from 'node:fs';
+import { DEPLOYMENT_SUMMARY_SCHEMA, verifyDeploymentSummary } from '../certify/deployment-summary.mjs';
 import { fileURLToPath } from 'node:url';
 import { RECEIPT_SCHEMA, receiptDigest, verifyReceipt } from '../certify/receipt.mjs';
 
@@ -60,13 +61,18 @@ export function receiptVerdict({ app, latest, maxAgeDays,
   if (!latest) return { ok: false, level, reason: `${app.id}: no certification receipt yet` };
   if (latest.state !== 'success') return { ok: false, level, reason: `${app.id}: latest certification is ${latest.state} (${latest.description ?? 'no detail'})` };
   const payload = latest.payload;
-  const receipt = payload?.receipt;
-  if (!verifyReceipt(receipt, { key, repository: app.repo }) || receipt.verdict !== 'certified') {
+  const summary = payload?.schema === DEPLOYMENT_SUMMARY_SCHEMA;
+  const receipt = summary ? payload : payload?.receipt;
+  const authentic = summary
+    ? verifyDeploymentSummary(payload, { key, repository: app.repo })
+    : verifyReceipt(receipt, { key, repository: app.repo });
+  if (!authentic || receipt.verdict !== 'certified') {
     return { ok: false, level, reason: `${app.id}: latest certification receipt is not authentic and certified` };
   }
-  const payloadMatches = payload.schema === RECEIPT_SCHEMA && payload.digest === receiptDigest(receipt) &&
-    payload.app === receipt.app && payload.verdict === receipt.verdict && payload.runId === receipt.runId;
-  if (!payloadMatches) return { ok: false, level, reason: `${app.id}: deployment payload does not match its signed receipt` };
+  if (!summary && (payload.schema !== RECEIPT_SCHEMA || payload.digest !== receiptDigest(receipt) ||
+      payload.app !== receipt.app || payload.verdict !== receipt.verdict || payload.runId !== receipt.runId)) {
+    return { ok: false, level, reason: `${app.id}: deployment payload does not match its signed receipt` };
+  }
   if (receipt.app !== app.id) return { ok: false, level, reason: `${app.id}: certification receipt is for ${receipt.app}` };
   if (typeof receipt.runId !== 'string' || !receipt.runId.trim()) {
     return { ok: false, level, reason: `${app.id}: certification receipt has no run id` };
@@ -76,7 +82,7 @@ export function receiptVerdict({ app, latest, maxAgeDays,
   }
   const receiptSha = typeof receipt.sha === 'string' && /^[a-f0-9]{40,64}$/i.test(receipt.sha)
     ? receipt.sha.toLowerCase() : null;
-  if (!receiptSha || latest.ref?.toLowerCase() !== receiptSha || latest.sha?.toLowerCase() !== receiptSha) {
+  if (!receiptSha || (typeof latest.ref === 'string' ? latest.ref.toLowerCase() : null) !== receiptSha || (typeof latest.sha === 'string' ? latest.sha.toLowerCase() : null) !== receiptSha) {
     return { ok: false, level, reason: `${app.id}: certification deployment does not match receipt SHA ${receipt.sha}` };
   }
   for (const [name, value] of [['receipt', receipt.finishedAt], ['deployment', latest.createdAt]]) {

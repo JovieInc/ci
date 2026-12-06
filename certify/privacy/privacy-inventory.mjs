@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { pageProbe } from './page-probe.mjs';
 import { healthFieldKeys, analyzeHealthClaims, HEALTH_CLAIMS } from './health-rules.mjs';
 import { analyzePolicy } from './privacy-rules.mjs';
+import { assertPublicHttpsUrl, assertPublicWebSocketUrl, fetchPublicPolicy, startPublicProxy } from './public-network.mjs';
 
 export const SCENARIOS = ['us-default', 'us-gpc', 'eu', 'eu-accept'];
 export const SNAPSHOT_SCHEMA = 'company.privacy-inventory/v1';
@@ -58,6 +59,7 @@ async function newContext(browser, scenario, privacy) {
     extraHTTPHeaders: gpc ? { 'Sec-GPC': '1' } : {},
     userAgent:
       'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 CompanyPrivacyInventory/1',
+    serviceWorkers: 'block',
   });
   if (gpc) {
     await context.addInitScript(() => {
@@ -75,8 +77,34 @@ async function newContext(browser, scenario, privacy) {
   return context;
 }
 
-async function crawlOne(browser, surface, scenario, firstParty, privacy) {
+async function crawlOne(browser, surface, scenario, firstParty, privacy, lookupImpl) {
   const context = await newContext(browser, scenario, privacy);
+  let blockedRequestError = null;
+  await context.route('**/*', async route => {
+    try {
+      const requestUrl = new URL(route.request().url());
+      if (['about:', 'blob:', 'data:'].includes(requestUrl.protocol)) {
+        await route.continue();
+        return;
+      }
+      await assertPublicHttpsUrl(requestUrl, lookupImpl);
+    } catch (e) {
+      blockedRequestError ??= e;
+      await route.abort('blockedbyclient');
+      return;
+    }
+    await route.continue();
+  });
+  await context.routeWebSocket('**/*', async route => {
+    try {
+      await assertPublicWebSocketUrl(route.url(), lookupImpl);
+    } catch (e) {
+      blockedRequestError ??= e;
+      await route.close({ code: 1008, reason: 'Blocked outbound destination' });
+      return;
+    }
+    route.connectToServer();
+  });
   const page = await context.newPage();
   const requests = [];
   let requestCaptureError = false;
@@ -95,6 +123,7 @@ async function crawlOne(browser, surface, scenario, firstParty, privacy) {
   let status = null;
   let error = null;
   try {
+    await assertPublicHttpsUrl(surface.url, lookupImpl);
     const res = await page.goto(surface.url, {
       waitUntil: 'load',
       timeout: 45_000,
@@ -104,6 +133,7 @@ async function crawlOne(browser, surface, scenario, firstParty, privacy) {
       .waitForLoadState('networkidle', { timeout: 15_000 })
       .catch(() => {});
     await page.waitForTimeout(2500);
+    if (blockedRequestError) throw blockedRequestError;
   } catch (e) {
     error = String(e.message || e).slice(0, 200);
   }
@@ -134,6 +164,10 @@ async function crawlOne(browser, surface, scenario, firstParty, privacy) {
     await page.waitForTimeout(2500);
     for (const r of requests.slice(before)) r.phase = 'after-accept';
     probe = await page.evaluate(pageProbe, probeArgs).catch(() => ({ ...probe, probe_error: 'Post-consent DOM probe failed' }));
+  }
+  if (blockedRequestError) {
+    error = String(blockedRequestError.message || blockedRequestError).slice(0, 200);
+    probe = null;
   }
   const cookies = (await context.cookies()).map(c => ({
     name: c.name,
@@ -178,19 +212,84 @@ async function crawlOne(browser, surface, scenario, firstParty, privacy) {
   };
 }
 
-async function fetchPolicyVersions(registry, policies, fetchImpl) {
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 20;
+const MAX_POLICY_WIRE_BYTES = 1_048_576;
+const MAX_POLICY_TEXT_BYTES = 2_097_152;
+const POLICY_MEDIA_TYPES = new Set(['text/html', 'application/xhtml+xml', 'text/plain']);
+
+async function readPolicyText(response) {
+  const type = response.headers?.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+  if (!POLICY_MEDIA_TYPES.has(type)) throw new Error('Unsupported policy content type');
+  const length = response.headers.get('content-length');
+  if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_POLICY_WIRE_BYTES)) {
+    throw new Error('Policy response exceeds its wire byte budget or has an invalid length');
+  }
+  if (!response.body) throw new Error('Policy response body is missing');
+  let wireBytes = 0;
+  let stream = response.body.pipeThrough(new TransformStream({ transform(chunk, controller) {
+    wireBytes += chunk.byteLength;
+    if (wireBytes > MAX_POLICY_WIRE_BYTES) throw new Error('Policy response exceeds its wire byte budget');
+    controller.enqueue(chunk);
+  } }));
+  const encoding = response.headers.get('content-encoding')?.trim().toLowerCase();
+  if (encoding && encoding !== 'identity') {
+    if (!['gzip', 'deflate', 'br'].includes(encoding)) throw new Error('Unsupported policy content encoding');
+    stream = stream.pipeThrough(new DecompressionStream(encoding === 'br' ? 'brotli' : encoding));
+  }
+  const decoder = new TextDecoder();
+  const reader = stream.getReader();
+  let bytes = 0, text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return { text: text + decoder.decode(), bytes };
+      bytes += value.byteLength;
+      if (bytes > MAX_POLICY_TEXT_BYTES) throw new Error('Policy response exceeds its decoded byte budget');
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function fetchPolicy(url, fetchImpl, lookupImpl) {
+  let target = new URL(url);
+  const controller = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(30_000), controller.signal]);
+  try {
+    for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+      const res = fetchImpl === fetchPublicPolicy
+        ? await fetchPublicPolicy(target, { signal, lookupImpl })
+        : await fetchImpl((await assertPublicHttpsUrl(target, lookupImpl)).href, { redirect: 'manual', signal });
+      if (!REDIRECT_STATUSES.has(res.status)) {
+        if (!res.ok) return { res };
+        const { text, bytes } = await readPolicyText(res);
+        if (!text.replace(/<[^<>]*>/g, '').trim()) throw new Error('Empty policy content');
+        return { res, text, bytes };
+      }
+      await res.body?.cancel();
+      if (redirects === MAX_REDIRECTS) throw new Error('Too many policy redirects');
+      const location = res.headers?.get?.('location');
+      if (!location) throw new Error('Policy redirect missing Location');
+      target = new URL(location, target);
+    }
+  } finally {
+    controller.abort();
+  }
+}
+
+async function fetchPolicyVersions(registry, policies, fetchImpl, lookupImpl) {
   const out = {};
   for (const [id, url] of Object.entries(policies)) {
     try {
-      const res = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(30_000) });
-      const text = await res.text();
-      if (res.ok && !text.replace(/<[^>]+>/g, '').trim()) throw new Error('Empty policy content');
+      const { res, text, bytes } = await fetchPolicy(url, fetchImpl, lookupImpl);
       out[id] = res.ok
         ? {
             url,
             status: res.status,
             sha256: sha256(text),
-            bytes: text.length,
+            bytes,
             analysis: analyzePolicy(text, registry),
             health_claim_hits: analyzeHealthClaims(text),
           }
@@ -206,10 +305,12 @@ export async function crawl({
   config,
   cwd = process.cwd(),
   registry,
-  fetchImpl = globalThis.fetch,
+  fetchImpl = fetchPublicPolicy,
   only,
   scenarios = SCENARIOS,
   chromium,
+  lookupImpl,
+  createProxy = startPublicProxy,
 }) {
   const privacy = config?.privacy;
   if (!config?.app || !privacy?.crawl?.length || !privacy.policyUrl) throw new Error('App privacy config required');
@@ -227,9 +328,15 @@ export async function crawl({
     chromium = pw.chromium ?? pw.default?.chromium;
   }
   const startedAt = new Date().toISOString();
-  const browser = await chromium.launch({ headless: true });
+  const proxy = await createProxy(lookupImpl);
+  let browser;
   const pages = [];
   try {
+    browser = await chromium.launch({
+      headless: true,
+      proxy: { server: proxy.server, bypass: '<-loopback>' },
+      args: ['--disable-quic', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+    });
     for (const surface of surfaces) {
       for (const scenario of scenarios) {
         pages.push(
@@ -238,13 +345,15 @@ export async function crawl({
             surface,
             scenario,
             privacy.firstPartyDomains,
-            privacy
+            privacy,
+            lookupImpl
           )
         );
       }
     }
   } finally {
-    await browser.close();
+    try { await browser?.close(); }
+    finally { await proxy.close(); }
   }
   return {
     schema: SNAPSHOT_SCHEMA,
@@ -253,7 +362,7 @@ export async function crawl({
     started_at: startedAt,
     finished_at: new Date().toISOString(),
     registry_sha256: sha256(JSON.stringify(registry)),
-    policy_versions: await fetchPolicyVersions(registry, policies, fetchImpl),
+    policy_versions: await fetchPolicyVersions(registry, policies, fetchImpl, lookupImpl),
     pages,
   };
 }

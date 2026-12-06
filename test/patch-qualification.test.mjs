@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rename
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { qualify, verifyCandidate, workdir } from '../scripts/patch-qualification.mjs';
+import { qualificationSchema, qualifierProvenance, verifyQualificationRun } from '../scripts/patch-qualification-evidence.mjs';
 
 function fixture(t, nested, documentation = false) {
   const home = mkdtempSync(join(tmpdir(), 'patch-qualification-'));
@@ -46,18 +47,34 @@ function fixture(t, nested, documentation = false) {
   writeFileSync(join(dir,'pnpm-lock.yaml'),"lockfileVersion: '9.0'\nimporters:\n  .: {}\npackages:\n  example@1.0.1: {}\n");
   renameSync(join(dir,'patches/example@1.0.0.patch'),join(dir,'patches/example@1.0.1.patch'));
   const receipt={ state:'eligible',name:'example',from:'1.0.0',to:'1.0.1',frozenInstall:true,failure:'' };
-  return {root,dir,output,receipt,base,repo:'owner/repo',runId:'101',attempt:'2',verificationMarker};
+  return {root,dir,output,receipt,base,repo:'owner/repo',runId:'101',attempt:'2',verificationMarker,qualifierSha:'a'.repeat(40)};
 }
 
 for (const nested of [false,true]) test('bundles the exact '+(nested?'nested':'root')+' scope and receipt', t => {
   const f=fixture(t,nested); qualify(f);
   const record=JSON.parse(readFileSync(join(f.output,'receipt.json')));
   assert.equal(record.stage,'qualified');
+  assert.equal(record.schema, qualificationSchema);
+  assert.deepEqual(record.qualifier, qualifierProvenance(f.qualifierSha));
   assert.equal(record.directory,nested?'apps/example':'.');
   assert.equal(record.base,f.base);
   const diff=readFileSync(join(f.output,'candidate.patch'));
   assert.equal(record.diffSha256,createHash('sha256').update(diff).digest('hex'));
   assert.match(diff.toString(),/pnpm-lock.yaml/);
+});
+
+test('publication checks qualifier provenance against GitHub run metadata and the approved pin', async () => {
+  const trusted = { repo: 'owner/repo', base: 'a'.repeat(40), runId: '101', attempt: '2', approvedSha: 'b'.repeat(40) };
+  const qualifier = qualifierProvenance(trusted.approvedSha);
+  const receipt = { schema: qualificationSchema, stage: 'qualified', qualifier,
+    repo: trusted.repo, base: trusted.base, runId: trusted.runId, attempt: trusted.attempt };
+  const remote = { id: 101, run_attempt: 2, repository: { full_name: trusted.repo }, head_sha: trusted.base,
+    referenced_workflows: [{ path: `${qualifier.repository}/${qualifier.workflowPath}@${qualifier.sha}`, sha: qualifier.sha }] };
+  const fetchImpl = async () => Response.json(remote);
+  await verifyQualificationRun(receipt, { ...trusted, fetchImpl });
+  await assert.rejects(verifyQualificationRun({ ...receipt, qualifier: undefined }, { ...trusted, fetchImpl }), /trusted context/);
+  remote.referenced_workflows[0].sha = 'c'.repeat(40);
+  await assert.rejects(verifyQualificationRun(receipt, { ...trusted, fetchImpl }), /does not authenticate/);
 });
 
 test('rejects conflict, stale base, and unrelated writes without creating a candidate', t => {
