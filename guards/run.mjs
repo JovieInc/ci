@@ -29,13 +29,6 @@ if (existsSync('CLAUDE.md') || isLink('CLAUDE.md')) {
   }
 }
 
-// 2. PR body mentions.
-if (process.env.PR_BODY) {
-  const al = JSON.parse(readFileSync(DEFAULT_ALLOWLIST, 'utf8'));
-  for (const v of checkMentions(process.env.PR_BODY, al)) {
-    if (v.reason === 'not-allowlisted') fails.push(`mention: PR body mentions @${v.login}, who is not on the allowlist (wrap in backticks or remove)`);
-  }
-}
 
 // 3. Size ratchet.
 // PR / merge_group: only files changed against SIZE_BASE_SHA fail; the rest warn.
@@ -52,6 +45,14 @@ const pdir = join(HERE, 'plugins');
 const registry = JSON.parse(readFileSync(join(HERE, '..', 'canon', 'guards.json'), 'utf8'));
 const modeOf = (id) => registry.guards.find((g) => g.id === id)?.mode ?? 'ratchet';
 const warnings = [...sizeWarnings];
+// 2. PR body mentions. Prose never blocks a merge: an unknown @handle (often
+// CSS like @supports) is a warning, and the author can edit the body any time.
+if (process.env.PR_BODY) {
+  const al = JSON.parse(readFileSync(DEFAULT_ALLOWLIST, 'utf8'));
+  for (const v of checkMentions(process.env.PR_BODY, al)) {
+    if (v.reason === 'not-allowlisted') warnings.push(`mention: PR body mentions @${v.login}, who is not on the allowlist (wrap in backticks or remove)`);
+  }
+}
 // agents-pointer (automation): shadow while consumers add the line (canon/AUTOMATION.md).
 if (existsSync('AGENTS.md') && !isLink('AGENTS.md') && !readFileSync('AGENTS.md', 'utf8').includes(AUTOMATION_POINTER)) {
   warnings.push(`agents-pointer: AGENTS.md does not contain "${AUTOMATION_POINTER}" (see canon/AUTOMATION.md for the line)`);
