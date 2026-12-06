@@ -21,7 +21,7 @@ export function workdir(root, input) {
 // All bytes in the diff are bounded to the package's existing lock scope.
 // A publication job must validate the immutable run, base, target and receipt
 // again before applying this candidate. This read-only workflow publishes no PR.
-export function qualify({ root, dir, receipt, base, runId, attempt, repo, output, documentation, verifyScript }) {
+function candidateContext({ root, dir, receipt, base, documentation = false }) {
   if (!sha.test(base) || git(root, 'rev-parse', 'HEAD').toString().trim() !== base)
     throw Error('Consumer checkout and candidate base differ');
   if (receipt.state !== 'eligible' || receipt.frozenInstall !== true || receipt.failure)
@@ -41,16 +41,28 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
   const inputDigest = () => createHash('sha256')
     .update(git(root, 'diff', '--no-ext-diff', '--no-textconv', '--binary', 'HEAD', '--', '.', ...(docOutput ? [':(exclude,literal)' + docOutput] : [])))
     .update(readFileSync(resolve(root, newPatch))).digest('hex');
+  return { relativeDir, lock, manifest, oldPatch, newPatch, allowed, inputDigest };
+}
+
+// Consumer verification runs in a dedicated workflow job. Its runner never
+// materializes or uploads the qualified artifact produced by a later job.
+export function verifyCandidate({ root, dir, receipt, base, verifyScript }) {
+  if (!verifyScript) throw Error('Verification script is required');
+  const { relativeDir, inputDigest } = candidateContext({ root, dir, receipt, base });
+  const script = join(relativeDir, verifyScript);
+  if (!verifyScript.endsWith('.mjs') || isAbsolute(verifyScript) || verifyScript.split(/[\\/]/).includes('..') ||
+      !git(root, 'show', base + ':' + script).equals(readFileSync(resolve(root, script))) ||
+      realpathSync(resolve(root, script)) !== resolve(root, script))
+    throw Error('Verification script must be unchanged consumer source');
+  const qualifiedInputs = inputDigest();
+  execFileSync(process.execPath, [resolve(root, script)], { cwd: dir, stdio: 'inherit' });
+  if (qualifiedInputs !== inputDigest()) throw Error('Verification script modified the frozen candidate');
+}
+
+export function qualify({ root, dir, receipt, base, runId, attempt, repo, output, documentation, verifiedScript }) {
+  const { relativeDir, lock, manifest, oldPatch, newPatch, allowed, inputDigest } =
+    candidateContext({ root, dir, receipt, base, documentation });
   let qualifiedInputs = inputDigest();
-  if (verifyScript) {
-    const script = join(relativeDir, verifyScript);
-    if (!verifyScript.endsWith('.mjs') || isAbsolute(verifyScript) || verifyScript.split(/[\\/]/).includes('..') ||
-        !git(root, 'show', base + ':' + script).equals(readFileSync(resolve(root, script))) ||
-        realpathSync(resolve(root, script)) !== resolve(root, script))
-      throw Error('Verification script must be unchanged consumer source');
-    execFileSync(process.execPath, [resolve(root, script)], { cwd: dir, stdio: 'inherit' });
-    if (qualifiedInputs !== inputDigest()) throw Error('Verification script modified the frozen candidate');
-  }
   if (documentation) {
     const config = JSON.parse(tracked(root, base, 'repository-docs.json'));
     const configPath = resolve(root, 'repository-docs.json');
@@ -87,7 +99,7 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
   writeFileSync(join(output, 'candidate.patch'), diff);
   const record = { schema: 'patched-qualification/v1', stage: 'qualified', repo, base, directory: relativeDir || '.',
     runId, attempt, candidate: receipt, checks: { frozenInstall: true, documentationParity: Boolean(documentation),
-      consumerVerificationScript: verifyScript || null }, diffSha256: createHash('sha256').update(diff).digest('hex') };
+      consumerVerificationScript: verifiedScript || null }, diffSha256: createHash('sha256').update(diff).digest('hex') };
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(record, null, 2) + '\n');
 }
 
@@ -106,11 +118,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     const blocked = result.blocked.filter(row => selected(row.name));
     writeFileSync(join(env.RUNNER_TEMP, 'patch-discovery.json'), JSON.stringify(result, null, 2) + '\n');
     appendFileSync(env.GITHUB_OUTPUT, 'candidates=' + JSON.stringify(candidates) + '\nblocked=' + blocked.length + '\n');
-  } else if (mode === 'qualify') {
+  } else if (mode === 'verify' || mode === 'qualify') {
     execFileSync(process.execPath, [fileURLToPath(new URL('./patched-dependency-update.mjs', import.meta.url)), 'prepare',
       env.PACKAGE, env.FROM, env.TO, env.INTEGRITY], { cwd: dir, stdio: 'inherit' });
-    qualify({ root, dir, base: env.GITHUB_SHA, receipt: json(join(env.RUNNER_TEMP, 'patched-dependency-result.json')),
+    const receipt = json(join(env.RUNNER_TEMP, 'patched-dependency-result.json'));
+    if (mode === 'verify') verifyCandidate({ root, dir, base: env.GITHUB_SHA, receipt, verifyScript: env.VERIFY_SCRIPT });
+    else qualify({ root, dir, base: env.GITHUB_SHA, receipt,
       runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, repo: env.GITHUB_REPOSITORY,
-      output: join(env.RUNNER_TEMP, 'qualified-patch'), documentation: env.REFRESH_DOCS === 'true', verifyScript: env.VERIFY_SCRIPT });
+      output: join(env.RUNNER_TEMP, 'qualified-patch'), documentation: env.REFRESH_DOCS === 'true',
+      verifiedScript: env.VERIFIED_SCRIPT });
   } else throw Error('Unknown qualification mode');
 }
