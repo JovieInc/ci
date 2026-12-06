@@ -12,12 +12,15 @@ export function severityOf(alert) {
   return alert.rule?.severity === 'error' ? 'high' : alert.rule?.severity || 'note';
 }
 
-export const keyOf = (a) => `${a.rule?.id}|${a.most_recent_instance?.location?.path}|${a.tool?.name}`;
+// The alert number identifies the same GitHub alert across branch instances,
+// including when its location moves between the base and PR analyses.
+export const keyOf = (a) => Number.isSafeInteger(a.number) && a.number > 0 ? a.number : null;
 
 export function newBlocking(prAlerts, baseAlerts) {
   const base = new Map();
   for (const a of baseAlerts.filter((a) => BLOCKING.has(severityOf(a)))) {
-    const key = keyOf(a); base.set(key, (base.get(key) || 0) + 1);
+    const key = keyOf(a);
+    if (key !== null) base.set(key, (base.get(key) || 0) + 1);
   }
   return prAlerts.filter((a) => {
     if (!BLOCKING.has(severityOf(a))) return false;
@@ -28,7 +31,7 @@ export function newBlocking(prAlerts, baseAlerts) {
 }
 
 export function hasCurrentAnalysis(analyses, sha) {
-  return Boolean(sha) && analyses.some((a) => a.commit_sha === sha);
+  return Boolean(sha) && analyses.some((a) => a.commit_sha === sha && !a.error);
 }
 
 export function countBySeverity(alerts) {
@@ -56,54 +59,64 @@ async function api(path) {
   for (let p = 1; p < 30; p++) {
     const r = await fetch(`https://api.github.com/${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${p}`, {
       headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(15_000),
     });
     if (!r.ok) throw Object.assign(new Error(`${r.status} ${path}`), { status: r.status });
-    const page = JSON.parse(await r.text());
+    const page = await r.json();
+    if (!Array.isArray(page)) throw new Error('GitHub returned invalid code-scanning evidence');
     out.push(...page);
-    if (page.length < 100) break;
+    if (page.length < 100) return out;
   }
-  return out;
+  throw new Error('GitHub code-scanning evidence exceeded the pagination budget');
 }
 
-async function main() {
-  const [mode, ...rest] = process.argv.slice(2);
-  const repo = process.env.GITHUB_REPOSITORY;
-  const file = process.env.BASELINE_FILE || '.github/security-baseline.json';
-  const blind = (why) => {
-    // A source we cannot read is recorded blind and never blocks a merge.
-    console.log(`::warning::security-ratchet blind: ${why}`);
-    process.exit(0);
+export async function main({
+  args = process.argv.slice(2),
+  env = process.env,
+  request = api,
+  now = Date.now,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  exit = process.exit,
+  log = console.log,
+  error = console.error,
+} = {}) {
+  const [mode, ...rest] = args;
+  const repo = env.GITHUB_REPOSITORY;
+  const file = env.BASELINE_FILE || '.github/security-baseline.json';
+  const indeterminate = (why) => {
+    error(`::error::security-ratchet indeterminate: ${why}`);
+    return exit(2);
   };
   try {
     if (mode === 'pr') {
-      const pr = process.env.PR_NUMBER, base = process.env.BASE_REF || 'main';
+      const pr = env.PR_NUMBER, base = env.BASE_REF || 'main';
       const ref = encodeURIComponent(`refs/pull/${pr}/merge`);
-      const deadline = Date.now() + Number(process.env.WAIT_MINUTES || 20) * 60000;
+      const deadline = now() + Number(env.WAIT_MINUTES || 20) * 60000;
       let ready = false;
-      while (Date.now() < deadline && !ready) {
-        ready = hasCurrentAnalysis(await api(`repos/${repo}/code-scanning/analyses?ref=${ref}`), process.env.GITHUB_SHA);
-        if (!ready) await new Promise((r) => setTimeout(r, 30000));
+      while (now() < deadline && !ready) {
+        ready = hasCurrentAnalysis(await request(`repos/${repo}/code-scanning/analyses?ref=${ref}`), env.GITHUB_SHA);
+        if (!ready) await sleep(30000);
       }
-      if (!ready) return blind('no code-scanning analysis for the current PR commit before timeout');
-      const prA = await api(`repos/${repo}/code-scanning/alerts?state=open&ref=${ref}`);
-      const baseA = await api(`repos/${repo}/code-scanning/alerts?state=open&ref=${encodeURIComponent('refs/heads/' + base)}`);
+      if (!ready) return indeterminate('no code-scanning analysis for the current PR commit before timeout');
+      const prA = await request(`repos/${repo}/code-scanning/alerts?state=open&ref=${ref}`);
+      const baseA = await request(`repos/${repo}/code-scanning/alerts?state=open&ref=${encodeURIComponent('refs/heads/' + base)}`);
       const added = newBlocking(prA, baseA);
-      for (const a of added) console.log(`::error file=${a.most_recent_instance?.location?.path}::new ${severityOf(a)} ${a.rule?.id} (${a.html_url})`);
-      process.exit(added.length ? 1 : 0);
+      for (const a of added) log(`::error file=${a.most_recent_instance?.location?.path}::new ${severityOf(a)} ${a.rule?.id} (${a.html_url})`);
+      return exit(added.length ? 1 : 0);
     }
     if (mode === 'baseline') {
-      const alerts = await api(`repos/${repo}/code-scanning/alerts?state=open`);
+      const alerts = await request(`repos/${repo}/code-scanning/alerts?state=open`);
       const cur = countBySeverity(alerts);
-      if (!existsSync(file)) { writeFileSync(file, JSON.stringify(cur, null, 2) + '\n'); console.log('baseline created', cur); return; }
+      if (!existsSync(file)) { writeFileSync(file, JSON.stringify(cur, null, 2) + '\n'); log('baseline created', cur); return; }
       const v = baselineVerdict(cur, JSON.parse(readFileSync(file, 'utf8')));
       if (rest.includes('--write')) writeFileSync(file, JSON.stringify(v.lowered, null, 2) + '\n');
-      console.log(JSON.stringify({ current: cur, ok: v.ok }));
-      if (!v.ok) { console.log(`::error::open alerts grew past baseline: ${v.grew.join(', ')}`); process.exit(1); }
+      log(JSON.stringify({ current: cur, ok: v.ok }));
+      if (!v.ok) { log(`::error::open alerts grew past baseline: ${v.grew.join(', ')}`); return exit(1); }
       return;
     }
-    console.error('usage: ratchet.mjs pr|baseline [--write]'); process.exit(2);
+    error('usage: ratchet.mjs pr|baseline [--write]'); return exit(2);
   } catch (e) {
-    if ([403, 404].includes(e.status)) return blind(`${e.message} (code scanning unreadable or disabled)`);
+    if ([403, 404].includes(e.status)) return indeterminate(`${e.message} (code scanning unreadable or disabled)`);
     throw e;
   }
 }

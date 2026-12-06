@@ -5,7 +5,7 @@
 # a private-content rule (internal hostnames, home paths, private IPs, SSN-shaped values).
 # Findings print rule + file:line only, never the matched value. Complements secret-scan.yml (credentials); this covers PII and private
 # business/infra material that gitleaks does not model.
-# Exceptions: list path regexes (one per line, # comments) in .private-data-allowlist.
+# Exceptions come from .private-data-allowlist at the trusted event base.
 name: Private Data Guard
 
 on:
@@ -50,7 +50,6 @@ jobs:
       - name: Fetch exact comparison base
         env:
           GH_TOKEN: ${{ github.token }}
-          FULL_TREE: ${{ inputs.full-tree }}
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -66,8 +65,6 @@ jobs:
           head = os.environ["HEAD_SHA"]
           if not re.fullmatch(r"[0-9a-f]{40}", head) or current_head() != head:
               sys.exit("::error::Checked-out HEAD does not match the expected event head")
-          if os.environ.get("FULL_TREE") == "true":
-              sys.exit(0)
           base = {"push": os.environ.get("PUSH_BEFORE"), "pull_request": os.environ.get("PR_BASE_SHA"),
                   "merge_group": os.environ.get("MERGE_GROUP_BASE_SHA")}.get(os.environ.get("EVENT_NAME", ""), "")
           if not base or base == "0" * 40 or not re.fullmatch(r"[0-9a-f]{40}", base):
@@ -142,20 +139,36 @@ jobs:
           def git(*a):
               return subprocess.run(["git", *a], check=True, capture_output=True, text=True).stdout
 
-          allow = []
-          if os.path.isfile(".private-data-allowlist"):
-              for line in open(".private-data-allowlist"):
-                  line = line.split("#", 1)[0].strip()
-                  if line:
-                      allow.append(re.compile(line))
-          allowed = lambda p: any(r.search(p) for r in allow)
+          def allowlist_at(revision):
+              path = ".private-data-allowlist"
+              entry = git("ls-tree", revision, "--", path)
+              if not entry:
+                  return []
+              if not entry.startswith(("100644 blob ", "100755 blob ")):
+                  sys.exit("::error::The private-data allowlist must be a regular file")
+              rules = []
+              probes = ("README.md", "src/app.ts", "config/example.json", "keys/example.pem")
+              for line in git("show", f"{revision}:{path}").splitlines():
+                  pattern = line.split("#", 1)[0].strip()
+                  if pattern:
+                      rule = re.compile(pattern)
+                      if rule.search("") or all(rule.search(p) for p in probes):
+                          sys.exit("::error::The private-data allowlist contains an overly broad path rule")
+                      rules.append(rule)
+              return rules
 
           full = os.environ.get("FULL_TREE") == "true"
           base = {"push": os.environ.get("PUSH_BEFORE"), "pull_request": os.environ.get("PR_BASE_SHA"),
                   "merge_group": os.environ.get("MERGE_GROUP_BASE_SHA")}.get(os.environ.get("EVENT_NAME", ""), "")
           head = os.environ["HEAD_SHA"]
-          if not base or base == ZERO or subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode:
+          available = bool(base and base != ZERO and re.fullmatch(r"[0-9a-f]{40}", base) and
+                           subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], capture_output=True).returncode == 0)
+          if not available:
               full = True  # no trustworthy base: scan the whole tree
+
+          allow = allowlist_at(base) if available else []
+          allowlist_at(head)  # Validate edits independently of which rules apply to this change.
+          allowed = lambda p: any(r.search(p) for r in allow)
 
           findings = []
           if full:
@@ -200,7 +213,7 @@ jobs:
               print(f"::error file={p}::private-data-guard rule={name} at {loc} (value withheld)")
           print(f"private-data-guard scanned {'tree' if full else 'change'}: {len(findings)} finding(s)")
           if findings:
-              print("Remove the data or, if it is intentionally public, add a path regex to .private-data-allowlist.")
+              print("Remove the data or land a reviewed path exemption in .private-data-allowlist first.")
               if os.environ.get("FAIL_ON_FINDINGS") == "true":
                   sys.exit(1)
               print("::warning::fail-on-findings is false (shadow mode).")
