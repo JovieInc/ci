@@ -94,4 +94,6 @@ Adopt and qualify independently under JOV-6555; preserve existing required gates
 
 `actions/security-ratchet` (pin a full SHA): `mode: pr` blocks a PR that adds a critical/high code-scanning alert
 the base lacks; `mode: baseline` fails when open alerts exceed `.github/security-baseline.json`, which only shrinks.
-Unreadable sources are recorded blind, never red. Pair with `secret-scan.yml` and dependency-review (`fail-on-severity: high`).
+Missing current analysis and unreadable sources exit indeterminate and nonzero. During shadow qualification, set
+`continue-on-error: true` on the caller, then remove that caller policy for enforcement. Pair with `secret-scan.yml`
+and dependency-review (`fail-on-severity: high`).

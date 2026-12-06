@@ -74,8 +74,12 @@ class PrivateDataGuard(unittest.TestCase):
         self.assertIn("internal-hostname", r.stdout)
         self.assertNotIn("memory.timwhite.co", r.stdout)
 
-    def test_allowlist_exempts_path(self):
-        r = self.run_guard({".private-data-allowlist": "^docs/a\\.md$\n", "docs/a.md": "x.timwhite.co\n"})
+    def test_allowlist_from_base_exempts_path(self):
+        (self.repo / ".private-data-allowlist").write_text("^docs/a\\.md$\n")
+        git(self.repo, "add", ".private-data-allowlist")
+        git(self.repo, "commit", "-q", "-m", "trusted policy")
+        self.base = git(self.repo, "rev-parse", "HEAD")
+        r = self.run_guard({"docs/a.md": "x.timwhite.co\n"})
         self.assertEqual(r.returncode, 0)
 
     def test_shadow_mode_reports_but_passes(self):
@@ -217,7 +221,8 @@ class EndpointCheckout(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("scanned tree", result.stdout)
         self.assertIn("private-ip", result.stdout)
-        self.assertFalse(self.trace.exists())
+        self.assertEqual(json.loads(self.trace.read_text())["args"],
+                         ["fetch", "--no-tags", "--depth=1", "origin", self.base])
 
     def test_wrong_checked_out_head_is_rejected_before_scanning(self):
         result = self.run_workflow(head=self.base)

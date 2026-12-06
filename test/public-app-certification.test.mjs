@@ -2,14 +2,14 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { validateConfig } from '../certify/config.mjs';
 import { receiptDigest } from '../certify/receipt.mjs';
 import { check } from '../guards/plugins/public-app-certification.mjs';
 import { classify, receiptVerdict } from '../scripts/public-app-scan.mjs';
-import { plan } from '../templates/public-app/bootstrap.mjs';
+import { plan, writePlanned } from '../templates/public-app/bootstrap.mjs';
 import { appConfig, receiptInput, signFixtureReceipt } from './certify/fixtures/app.mjs';
 
 const registry = JSON.parse(readFileSync(new URL('../canon/public-apps.json', import.meta.url)));
@@ -49,11 +49,13 @@ function filled(app = 'logyourbody') {
 
 function scaffold(repo = 'JovieInc/LogYourBody') {
   const dir = mkdtempSync(join(tmpdir(), 'pubapp-'));
-  for (const w of plan({ registry, repo, target: dir, sha: SHA })) {
-    mkdirSync(join(w.dest, '..'), { recursive: true });
-    writeFileSync(w.dest, w.body);
-  }
+  const writes = plan({ registry, repo, target: dir, sha: SHA });
+  writePlanned({ target: dir, writes });
   return dir;
+}
+
+function syntheticApp(overrides = {}) {
+  return { id: 'safe-app', repo: 'JovieInc/Synthetic', config: 'certification/app.json', stage: 'prelaunch', dataClass: 'standard', ...overrides };
 }
 
 test('config: a filled config is valid', () => {
@@ -194,6 +196,48 @@ test('scaffold: an app that is already configured only gets repo-level files', (
   writeFileSync(join(dir, 'certification/app.json'), '{}');
   const rels = plan({ registry, repo: 'JovieInc/LogYourBody', target: dir, sha: SHA }).map((w) => w.rel);
   assert.deepEqual(rels, ['.github/workflows/public-app-certification.yml']);
+});
+
+test('scaffold: rejects unsafe registry path components', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubapp-paths-'));
+  const options = (app) => ({ registry: { apps: [app] }, repo: 'JovieInc/Synthetic', target: dir, sha: SHA });
+  for (const config of ['../outside/app.json', '/tmp/app.json', 'certification/../app.json', 'certification\\app.json', '.git/app.json']) {
+    assert.throws(() => plan(options(syntheticApp({ config }))), /safe repository-relative path/);
+  }
+  for (const id of ['..', '/absolute', 'nested/app', 'nested\\app']) {
+    assert.throws(() => plan(options(syntheticApp({ id }))), /safe (repository-relative path|path component)/);
+  }
+  const rootRels = plan(options(syntheticApp({ config: 'app.json' }))).map((write) => write.rel);
+  assert.ok(rootRels.includes('app.json'));
+  assert.ok(rootRels.includes('safe-app-personas.json'));
+  assert.ok(rootRels.includes('flows/safe-app.mjs'));
+});
+
+test('scaffold: rejects linked targets and external symlink parents', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubapp-links-'));
+  const target = join(dir, 'consumer');
+  const sibling = join(dir, 'sibling');
+  mkdirSync(target);
+  mkdirSync(sibling);
+  const options = { registry: { apps: [syntheticApp()] }, repo: 'JovieInc/Synthetic', target, sha: SHA };
+  const writes = plan(options);
+  symlinkSync(sibling, join(target, 'certification'), 'dir');
+  assert.throws(() => plan(options), /symbolic link/);
+  assert.throws(() => writePlanned({ target, writes }), /symbolic link/);
+  assert.equal(existsSync(join(sibling, 'app.json')), false);
+  symlinkSync(target, join(dir, 'linked-consumer'), 'dir');
+  assert.throws(() => plan({ ...options, target: join(dir, 'linked-consumer') }), /real, non-symlink directory/);
+});
+
+test('scaffold: exclusive writes preserve files created after planning', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pubapp-exclusive-'));
+  const options = { registry: { apps: [syntheticApp()] }, repo: 'JovieInc/Synthetic', target: dir, sha: SHA };
+  const writes = plan(options);
+  const raced = writes[0];
+  mkdirSync(dirname(raced.dest), { recursive: true });
+  writeFileSync(raced.dest, 'consumer-owned');
+  assert.throws(() => writePlanned({ target: dir, writes }), { code: 'EEXIST' });
+  assert.equal(readFileSync(raced.dest, 'utf8'), 'consumer-owned');
 });
 
 // Exercise the workflow's actual CLI, not just the guard's separate implementation.
