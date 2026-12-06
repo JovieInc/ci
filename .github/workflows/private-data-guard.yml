@@ -1,9 +1,9 @@
 # Shared private-data guard (workflow_call) for PUBLIC repos. Pin consumers to a full commit SHA:
 #   uses: JovieInc/ci/.github/workflows/private-data-guard.yml@<sha>
 # Fails when a change adds a private-looking path (key/cert/env files, personal-brain
-# directories) or an added line matching a private-content rule (internal hostnames, home
-# paths, private IPs, SSN-shaped values). Findings print rule + file:line only, never the
-# matched value. Complements secret-scan.yml (credentials); this covers PII and private
+# directories, design sources such as .pen/.fig, chat exports) or an added line matching
+# a private-content rule (internal hostnames, home paths, private IPs, SSN-shaped values).
+# Findings print rule + file:line only, never the matched value. Complements secret-scan.yml (credentials); this covers PII and private
 # business/infra material that gitleaks does not model.
 # Exceptions: list path regexes (one per line, # comments) in .private-data-allowlist.
 name: Private Data Guard
@@ -121,6 +121,11 @@ jobs:
               ("credential-file", r"(^|/)(id_rsa|id_ed25519|\.npmrc|\.netrc|\.pgpass|service-account[^/]*\.json)$", None),
               ("personal-brain-dir", r"^(people|companies|deals|inbox|brain|persona|personal|investors?|contacts|transcripts)/", None),
               ("agent-home-dir", r"^\.(hermes|claude/projects)/", None),
+              # Design sources and chat exports never go in a public repo (Tim White, 2026-12-06:
+              # "keep pen files out of public git and other private designs", "also private
+              # thoughts or cchat convos"). Private home: JovieInc/Ops jovie-private/.
+              ("design-source-file", r"(?i)\.(pen|fig|sketch|psd|xd|blend1?|afdesign|penpot)$|(^|/)\.pencil/", None),
+              ("chat-export", r"(?i)(^|/)(transcripts?|conversations|chat-logs?|chat-exports?|session-logs?)/.*\.(md|txt|json|jsonl|csv|html|log|vtt|srt)$", None),
           ]
           CONTENT_RULES = [
               ("internal-hostname", r"\b[a-z0-9-]+\.(timwhite\.co|ts\.net)\b"),

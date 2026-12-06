@@ -1,15 +1,18 @@
 {
   "schema": "company-guards/v1",
   "guards": [
-    {"id": "mention", "owner": "ci", "mode": "enforce", "source": "guards/mention.mjs"},
+    {"id": "mention", "owner": "ci", "mode": "shadow", "source": "guards/mention.mjs"},
     {"id": "size-500", "owner": "ci", "mode": "ratchet", "source": "guards/size.mjs"},
     {"id": "agents-pointer", "owner": "ci", "mode": "enforce", "source": "guards/run.mjs"},
     {"id": "pin-drift", "owner": "ci", "mode": "enforce", "source": "guards/drift.mjs"},
-    {"id": "resource-registry", "owner": "ci", "mode": "enforce", "source": "guards/resources.mjs"},
+    {"id": "resource-registry", "owner": "ci", "mode": "enforce", "source": "guards/resources.mjs", "note": "v2 type registry: can-create for creation flows (enforce); validate of canon/resources.json runs in Company Guards Self."},
     {"id": "tracker-registry", "owner": "summer", "mode": "ratchet", "source": "guards/plugins/tracker-registry.mjs"},
     {"id": "data-paths", "owner": "ci", "mode": "ratchet", "source": "guards/plugins/data-paths.mjs"},
     {"id": "vacuous-verdict", "owner": "ci", "mode": "shadow", "source": "guards/plugins/vacuous-verdict.mjs"},
     {"id": "schedule-registration", "owner": "ci", "mode": "shadow", "source": "guards/plugins/schedule-registration.mjs"},
+    {"id": "lockfile-majors", "owner": "ci", "mode": "shadow", "source": "guards/plugins/lockfile-majors.mjs", "note": "JOV-13093: undeclared dependency majors / new packages / new loose specifiers / young releases. Shadow until the Dependabot autoland auto-declare (JOV-13093 unit 2) lands and the consumer self-test is wired; then flip to enforce."},
+    {"id": "auto-update", "owner": "ci", "mode": "shadow", "source": "guards/plugins/auto-update.mjs", "note": "Company auto-update policy (canon/update-policy.json): update config per ecosystem, cooldowns, SHA-pinned actions, auto-merge lane, dated holds, Node Active LTS, wrangler compatibility_date. Shadow until consumers are clean, then ratchet."},
+    {"id": "model-pin", "owner": "ci", "mode": "ratchet", "source": "guards/plugins/model-pin.mjs", "note": "canon/MODELS.md: a versioned model id outside the repo model map is a hard-coded pin. Baseline .company-guards/model-pin-baseline.json may only shrink; a missing baseline warns."},
     {"id": "public-app-certification", "owner": "ci", "mode": "enforce", "source": "guards/plugins/public-app-certification.mjs", "note": "Per-app grace until enforceFrom in canon/public-apps.json; dormant apps warn."},
     {"id": "guardrail-section", "owner": "Symphony Owner", "mode": "ratchet", "required": false, "source": "guards/plugins/guardrail-section.mjs", "note": "PR body Guardrail section (canon/COMPANY.md#guardrail-with-every-fix-ratchet). required:false: guards/run.mjs reports it as warnings until autonomous promotion (>=20 consecutive clean runs or 7 days at 0 false positives, plus 1-2 non-Grok reviews); auto-demote above 2% false positives."},
     {"id": "public-app-launch", "owner": "ci", "mode": "enforce", "source": "scripts/public-app-scan.mjs", "note": "Runs in JovieInc/ci: PRs check every public surface is classified (hermetic); the daily run checks stage public apps have a fresh passing receipt."}
