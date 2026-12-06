@@ -1,2 +1,15 @@
 __pycache__/
 .coverage
+
+# Design sources never go in this public repo (Tim White, 2026-12-06). Private home: JovieInc/Ops jovie-private/design/.
+*.pen
+*.pen.bak
+.pencil/
+*.fig
+*.sketch
+*.psd
+*.xd
+*.blend
+*.blend1
+*.afdesign
+*.penpot
