@@ -5,6 +5,8 @@ import { extname, join, resolve } from 'node:path';
 import { appFile, readWalk } from '../judge/artifacts.mjs';
 
 export const SAMPLE_EVERY_SEC = 6;
+export const MAX_WALK_STEPS = 200;
+const MAX_VIDEO_DURATION_SEC = 1 + SAMPLE_EVERY_SEC * MAX_WALK_STEPS;
 
 export function probeDuration(video) {
   const result = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video],
@@ -51,13 +53,14 @@ export function ingestWalk(source, { extract = extractFrame, probe = probeDurati
     } else if (['.mp4', '.webm', '.mov'].includes(extname(source))) {
       video = source;
       const duration = probe(video);
-      if (!duration) throw new Error('video duration unavailable');
+      if (!Number.isFinite(duration) || duration <= 0) throw new Error('video duration unavailable');
+      if (duration > MAX_VIDEO_DURATION_SEC) throw new Error('video duration exceeds step limit');
       raw = [];
       for (let t = 1, n = 1; t < duration; t += SAMPLE_EVERY_SEC, n++) {
         raw.push({ stepId: String(n).padStart(2, '0'), title: `Video at ${t}s`, tSec: t, text: '' });
       }
     } else throw new Error('not a walk directory or video');
-    if (!raw.length || raw.length > 200) throw new Error('walk step count outside limits');
+    if (!raw.length || raw.length > MAX_WALK_STEPS) throw new Error('walk step count outside limits');
     if (raw.some((step, i) => i > 0 && step.tSec < raw[i - 1].tSec)) throw new Error('walk timestamps out of order');
     const steps = withWindows(raw, probe(video)).map(step => {
       const images = [];
