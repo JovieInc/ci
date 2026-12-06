@@ -134,7 +134,9 @@ export async function startPublicProxy(lookupImpl) {
       track(upstream);
       upstream.on('close', () => client.destroy());
       client.on('close', () => upstream.destroy());
-      upstream.setTimeout(60_000, () => upstream.destroy());
+      // Let the crawler finish its navigation and consent observation before
+      // reclaiming an idle connection.
+      upstream.setTimeout(120_000, () => upstream.destroy());
       upstream.once('connect', () => {
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (head.length) upstream.write(head);
