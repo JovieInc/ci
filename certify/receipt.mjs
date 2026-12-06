@@ -1,7 +1,8 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { closeSync, constants, fstatSync, linkSync, openSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { foldVerdict } from './lib/outcome-verifier.mjs';
+import { signDeploymentSummary } from './deployment-summary.mjs';
 
 export const RECEIPT_SCHEMA = 'company.cert-receipt/v1';
 const nonempty = x => typeof x === 'string' && x.trim().length > 0;
@@ -15,6 +16,37 @@ export function canonicalJSON(value) {
 export function receiptDigest(value) {
   return createHash('sha256').update(canonicalJSON(value)).digest('hex');
 }
+
+export function retainReceipt(receipt, directory) {
+  const root = resolve(directory);
+  const stat = statSync(root);
+  if (realpathSync(root) !== root || !stat.isDirectory() || (stat.mode & 0o077)) {
+    throw new Error('Certification receipt storage must be an existing private directory');
+  }
+  const digest = receiptDigest(receipt);
+  const destination = join(root, `${digest}.json`);
+  const temporary = join(root, `.${randomUUID()}.tmp`);
+  writeFileSync(temporary, canonicalJSON(receipt) + '\n', { mode: 0o600, flag: 'wx' });
+  try {
+    linkSync(temporary, destination);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const fd = openSync(destination, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const existing = fstatSync(fd);
+      if (!existing.isFile() || (existing.mode & 0o077) ||
+          receiptDigest(JSON.parse(readFileSync(fd, 'utf8'))) !== digest) {
+        throw new Error('Stored certification receipt does not match its digest or access policy');
+      }
+    } finally {
+      closeSync(fd);
+    }
+  } finally {
+    unlinkSync(temporary);
+  }
+  return digest;
+}
+
 
 export function receiptChecks(receipt, config) {
   const checks = [];
@@ -125,8 +157,7 @@ export async function publishReceipt(receipt, { repo, token, key = process.env.C
   const deployment = await post(base, { environment: 'certification', ref: receipt.sha,
     auto_merge: false, required_contexts: [], production_environment: false,
     description: `Certification ${receipt.app}: ${receipt.verdict}`.slice(0, 140),
-    payload: { schema: RECEIPT_SCHEMA, digest: receiptDigest(receipt), app: receipt.app,
-      verdict: receipt.verdict, runId: receipt.runId, receipt } });
+    payload: signDeploymentSummary(receipt, { repository: repo, digest: receiptDigest(receipt), key }) });
   if (!Number.isSafeInteger(deployment.id) || deployment.id <= 0) throw new Error('GitHub deployment id missing');
   const status = await post(`${base}/${deployment.id}/statuses`, {
     state: receipt.verdict === 'certified' ? 'success' : 'failure', auto_inactive: false,

@@ -26,6 +26,7 @@ jobs:
         shell: bash # -eo pipefail, so tee does not mask a failing scan
         env:
           GITHUB_TOKEN: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && (secrets.RESOURCE_SCAN_GH_TOKEN || github.token) || '' }}
+          CERT_RECEIPT_SIGNING_KEY: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && secrets.CERT_RECEIPT_SIGNING_KEY || '' }}
           RECEIPTS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--receipts' || '' }}
         run: node scripts/public-app-scan.mjs ${RECEIPTS:+"$RECEIPTS"} 2>&1 | tee scan.txt
       - name: Open or update issue (scheduled runs)

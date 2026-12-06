@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appConfig, receiptInput } from './fixtures/app.mjs';
-import { buildReceipt, signReceipt, verifyReceipt, publishReceipt, receiptDigest } from '../../certify/receipt.mjs';
+import { buildReceipt, signReceipt, verifyReceipt, publishReceipt, receiptDigest, retainReceipt } from '../../certify/receipt.mjs';
 const key = 'synthetic-receipt-test-key';
 function setup() { const config = appConfig(); return { config, input: receiptInput(config) }; }
 function signed(config, input) { return signReceipt(buildReceipt(config, input), { config, key }); }
@@ -92,10 +92,26 @@ for (const certified of [true, false]) test(`publish uses certification deployme
   assert.equal(calls[0].body.ref, receipt.sha); assert.equal(calls[0].body.environment, 'certification');
   assert.equal(calls[0].body.auto_merge, false); assert.deepEqual(calls[0].body.required_contexts, []);
   assert.equal(calls[0].body.payload.digest, receiptDigest(receipt));
+  assert.deepEqual(Object.keys(calls[0].body.payload).sort(), ['app', 'authentication', 'digest', 'finishedAt', 'repository', 'runId', 'schema', 'sha', 'verdict']);
   assert.equal(calls[1].url.endsWith('/42/statuses'), true);
   assert.equal(calls[1].body.state, certified ? 'success' : 'failure');
   assert.ok(calls[1].body.description.length <= 140);
 });
+test('full receipts are retained at their digest in private storage and safely retried', t => {
+  const { config, input } = setup();
+  const receipt = signed(config, input);
+  const dir = mkdtempSync(join(tmpdir(), 'private-certification-evidence-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const digest = retainReceipt(receipt, dir);
+  assert.equal(digest, receiptDigest(receipt));
+  const artifact = join(dir, `${digest}.json`);
+  assert.equal(statSync(artifact).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(readFileSync(artifact)), receipt);
+  assert.equal(retainReceipt(receipt, dir), digest);
+  writeFileSync(artifact, '{}');
+  assert.throws(() => retainReceipt(receipt, dir), /does not match/);
+});
+
 test('publish rejects missing authority, unsigned receipts, HTTP failure and missing deployment id', async () => {
   const { config, input } = setup(); const r = signed(config, input);
   const opts = { repo: 'example/app', token: 'test-token', key, fetchImpl: () => { assert.fail('must not call'); } };
