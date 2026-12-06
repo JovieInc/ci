@@ -31,9 +31,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           n=$(node scripts/resource-issue.mjs count)
-          title="resource-drift: $n finding(s)"
+          verdict=$(node scripts/resource-issue.mjs verdict)
+          if [ "$verdict" = incomplete ]; then title="resource-drift: incomplete scan ($n finding(s))"; else title="resource-drift: $n finding(s)"; fi
           body=$(node scripts/resource-issue.mjs body)
           gh label create resource-drift --color B60205 2>/dev/null || true
           existing=$(gh issue list --label resource-drift --state open --json number --jq '.[0].number')
-          if [ "$n" = 0 ]; then [ -n "$existing" ] && gh issue close "$existing" -c "Clean scan."; exit 0; fi
+          if [ "$verdict" = clean ]; then [ -n "$existing" ] && gh issue close "$existing" -c "Clean scan."; exit 0; fi
           if [ -n "$existing" ]; then gh issue edit "$existing" --title "$title" --body "$body"; else gh issue create --label resource-drift --title "$title" --body "$body"; fi
+          if [ "$verdict" = incomplete ]; then exit 1; fi
