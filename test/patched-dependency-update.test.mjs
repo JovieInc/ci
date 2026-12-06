@@ -33,7 +33,8 @@ test('qualification accepts registry releases and confined nested workspace link
     'packages/core': {},
   }, packages: { 'JSONStream@1.3.5': { resolution: { integrity: 'sha512-' + 'A'.repeat(86) + '==' } } } };
   const npmrc = 'registry=https://registry.npmjs.org/\nfetch-retries=3\n';
-  checkResolutionInputs(lock, [], {}, npmrc);
+  const manifest = { pnpm: { overrides: { 'proxy-from-env': '1.1.0' }, patchedDependencies: { 'mirror@1.2.3': 'patches/mirror.patch' } } };
+  checkResolutionInputs(lock, [manifest], {}, npmrc);
   assert.throws(() => checkResolutionInputs(lock, [], {}, 'registry=https://packages.example/'), /Untrusted package registry/);
   assert.equal(pnpmEnvironment({ NPM_CONFIG_STRICT_SSL: 'false', HTTPS_PROXY: 'proxy' }, 'trusted').NPM_CONFIG_STRICT_SSL, undefined);
   assert.deepEqual(proxyTarget('CONNECT registry.npmjs.org:443 HTTP/1.1'), { host: 'registry.npmjs.org', port: 443 });

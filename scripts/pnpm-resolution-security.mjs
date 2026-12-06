@@ -6,6 +6,7 @@ const packageVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[\da-zA-Z-]
 const sha512 = /^sha512-[A-Za-z0-9+/]{85}[AQgw]==$/;
 const sections = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const manifestSections = [...sections, 'peerDependencies'];
+const packageMaps = new Set(['catalog', 'catalogs', 'overrides', 'patchedDependencies', 'packageExtensions', 'peerDependencyRules']);
 
 function registryPackageKey(key) {
   if (typeof key !== 'string' || /[\r\n\\:]/.test(key)) return false;
@@ -94,6 +95,7 @@ function checkPackageManagerConfiguration(value, label) {
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value)) {
     const path = label + '.' + key;
+    if (packageMaps.has(key)) continue;
     const lower = key.toLowerCase();
     const normalized = lower.replace(/[-_]/g, '');
     if (lower === 'registry' || lower === 'registries' || lower.endsWith(':registry')) {
