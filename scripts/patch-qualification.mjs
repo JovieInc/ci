@@ -4,6 +4,7 @@ import { appendFileSync, lstatSync, mkdirSync, readFileSync, realpathSync, write
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pnpmMapping } from '../guards/lib/lockfile.mjs';
+import { qualificationSchema, qualifierProvenance } from './patch-qualification-evidence.mjs';
 
 const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], { maxBuffer: 64 * 1024 * 1024 });
 const sha = /^[0-9a-f]{40}$/;
@@ -21,7 +22,8 @@ export function workdir(root, input) {
 // All bytes in the diff are bounded to the package's existing lock scope.
 // A publication job must validate the immutable run, base, target and receipt
 // again before applying this candidate. This read-only workflow publishes no PR.
-export function qualify({ root, dir, receipt, base, runId, attempt, repo, output, documentation, verifyScript }) {
+export function qualify({ root, dir, receipt, base, runId, attempt, repo, output, documentation, verifyScript, qualifierSha }) {
+  const qualifier = qualifierProvenance(qualifierSha);
   if (!sha.test(base) || git(root, 'rev-parse', 'HEAD').toString().trim() !== base)
     throw Error('Consumer checkout and candidate base differ');
   if (receipt.state !== 'eligible' || receipt.frozenInstall !== true || receipt.failure)
@@ -85,7 +87,7 @@ export function qualify({ root, dir, receipt, base, runId, attempt, repo, output
   const diff = git(root, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', base);
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, 'candidate.patch'), diff);
-  const record = { schema: 'patched-qualification/v1', stage: 'qualified', repo, base, directory: relativeDir || '.',
+  const record = { schema: qualificationSchema, stage: 'qualified', repo, base, qualifier, directory: relativeDir || '.',
     runId, attempt, candidate: receipt, checks: { frozenInstall: true, documentationParity: Boolean(documentation),
       consumerVerificationScript: verifyScript || null }, diffSha256: createHash('sha256').update(diff).digest('hex') };
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(record, null, 2) + '\n');
@@ -107,10 +109,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     writeFileSync(join(env.RUNNER_TEMP, 'patch-discovery.json'), JSON.stringify(result, null, 2) + '\n');
     appendFileSync(env.GITHUB_OUTPUT, 'candidates=' + JSON.stringify(candidates) + '\nblocked=' + blocked.length + '\n');
   } else if (mode === 'qualify') {
-    execFileSync(process.execPath, [fileURLToPath(new URL('./patched-dependency-update.mjs', import.meta.url)), 'prepare',
-      env.PACKAGE, env.FROM, env.TO, env.INTEGRITY], { cwd: dir, stdio: 'inherit' });
+    const update = fileURLToPath(new URL('./patched-dependency-update.mjs', import.meta.url));
+    const guard = fileURLToPath(new URL('./registry-egress-guard.mjs', import.meta.url));
+    execFileSync(process.execPath, [guard, process.execPath, update, 'prepare', env.PACKAGE, env.FROM, env.TO,
+      env.INTEGRITY], { cwd: dir, stdio: 'inherit' });
     qualify({ root, dir, base: env.GITHUB_SHA, receipt: json(join(env.RUNNER_TEMP, 'patched-dependency-result.json')),
       runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, repo: env.GITHUB_REPOSITORY,
-      output: join(env.RUNNER_TEMP, 'qualified-patch'), documentation: env.REFRESH_DOCS === 'true', verifyScript: env.VERIFY_SCRIPT });
+      output: join(env.RUNNER_TEMP, 'qualified-patch'), documentation: env.REFRESH_DOCS === 'true', verifyScript: env.VERIFY_SCRIPT,
+      qualifierSha: env.QUALIFIER_SHA });
   } else throw Error('Unknown qualification mode');
 }

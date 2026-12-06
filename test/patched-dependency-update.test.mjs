@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { boundedJson, expandArchive, inspectTar, saveArchive } from '../scripts/package-archive.mjs';
+import { checkResolutionInputs, pnpmEnvironment } from '../scripts/pnpm-resolution-security.mjs';
+import { proxyTarget } from '../scripts/registry-egress-guard.mjs';
 import {
   assessRelease,
   checkLock,
@@ -23,6 +25,20 @@ const policy = {
   immediateStable: { npm: ['eve'], minReleaseAgeDays: 0 },
   tiers: { major: { minReleaseAgeDays: 7 }, minor: { minReleaseAgeDays: 3 }, patch: { minReleaseAgeDays: 1 } }
 };
+
+test('qualification accepts registry releases and confined nested workspace links', () => {
+  const lock = { lockfileVersion: '9.0', importers: {
+    '.': { dependencies: { JSONStream: { specifier: '^1.3.5', version: '1.3.5' } } },
+    'apps/web': { dependencies: { core: { specifier: 'workspace:*', version: 'link:../../packages/core' } } },
+    'packages/core': {},
+  }, packages: { 'JSONStream@1.3.5': { resolution: { integrity: 'sha512-' + 'A'.repeat(86) + '==' } } } };
+  const npmrc = 'registry=https://registry.npmjs.org/\nfetch-retries=3\n';
+  checkResolutionInputs(lock, [], {}, npmrc);
+  assert.throws(() => checkResolutionInputs(lock, [], {}, 'registry=https://packages.example/'), /Untrusted package registry/);
+  assert.equal(pnpmEnvironment({ NPM_CONFIG_STRICT_SSL: 'false', HTTPS_PROXY: 'proxy' }, 'trusted').NPM_CONFIG_STRICT_SSL, undefined);
+  assert.deepEqual(proxyTarget('CONNECT registry.npmjs.org:443 HTTP/1.1'), { host: 'registry.npmjs.org', port: 443 });
+  assert.equal(proxyTarget('CONNECT packages.example:443 HTTP/1.1'), null);
+});
 function registry(name, version) {
   return {
     name,
