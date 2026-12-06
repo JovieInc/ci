@@ -24,13 +24,22 @@ Numbers live in `canon/agent-budget.json`; `lib/agent-budget.mjs` reads them.
    budget (`over-share-claimed`); otherwise it gets a review: restart, smaller
    steps or a slower cadence (`over-share-review`). Nothing stops a turn
    mid-change or work Tim is waiting on.
+   **Hard ceiling per session (Tim, 2026-12-06):** past 300K context tokens
+   or $20 cumulative, whichever comes first, a session writes its handoff and
+   stops for a fresh one. It is enforced by the Stop hook in
+   JovieInc/Jovie `.claude/hooks/session-budget.mjs`; the numbers live only in
+   its `session-budget.json`. The hook alerts once on JOV-16737 and asks once
+   more at 2x, at most once per tier per session. It still finishes the change
+   in hand before stopping. The fresh session starts from the handoff, not
+   from carried history, so it starts well under the ceiling.
 4. **Wakes carry work.** Subscribe to PR and CI activity only for PRs you own
    and still need. A PR you only wait on (someone else's fix, a size fix on
    main) goes in your notes as the trigger, not a subscription. A wake that ends
    with nothing to do is counted as waste (`noop-wakes`).
 5. **Retune by measurement.** Monthly and on each new model release, compare
    cost per outcome before and after, then change `canon/agent-budget.json`,
-   not this file. Record the date in `lastTuned`.
+   not this file. Record the date in `lastTuned`. The hard per-session ceiling
+   is the one exception: change it in the Jovie hook's `session-budget.json`.
 
 ## What this does not limit
 
@@ -66,3 +75,7 @@ blocks work.
   its handoff starts at about half its window (250K to 270K of 500K) because
   recent history is carried in, so restarting below 0.7 buys little. Per-step
   re-reads and no-op wakes are the bigger lever.
+- 2026-12-06: added the hard per-session ceiling above after a Pen session ran
+  to about $520 unnoticed. Ship now: 300K or $20. Re-evaluate when: the hook's
+  ledger shows a week of crossings. Then: raise the dollar line if most
+  crossings are productive sessions, lower it if they are idle re-reads.
