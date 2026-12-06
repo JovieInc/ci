@@ -12,11 +12,10 @@ updates:
       day: 'monday'
       time: '09:00'
       timezone: 'Etc/UTC'
+    # github-actions accepts only default-days (semver-*-days are npm/pip/etc. only);
+    # the semver keys made Dependabot reject this whole file, so nothing updated.
     cooldown:
       default-days: 3
-      semver-major-days: 7
-      semver-minor-days: 3
-      semver-patch-days: 1
     open-pull-requests-limit: 5
     commit-message:
       prefix: 'ci'
