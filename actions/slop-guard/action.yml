@@ -10,28 +10,60 @@ inputs:
     default: ''
   auto-shrink:
     description: >
-      On same-repo pull requests, commit a lowered baseline back to the PR branch when debt was fixed.
-      Fails open: without a token that can write (e.g. the jovie-bot App token) it only warns.
+      Prepare a lowered baseline proposal on same-repo pull requests. Upload the proposal and
+      call slop-guard-publish.yml in a separate job to commit it without exposing a write token here.
     default: 'false'
   token:
-    description: Token used to fetch the base revision and for auto-shrink commits.
+    description: Deprecated and unused; write credentials belong only in the separate publisher job.
     default: ${{ github.token }}
+outputs:
+  proposal-path:
+    description: JSON proposal to upload for the isolated publisher
+    value: ${{ steps.slop-update.outputs.path }}
+  proposal-digest:
+    description: SHA-256 of the proposed baseline
+    value: ${{ steps.slop-update.outputs.digest }}
 runs:
   using: composite
   steps:
+    - name: Locate trusted slop guard tools
+      id: slop-tools
+      shell: bash
+      env:
+        BASH_ENV: ''
+        NODE_OPTIONS: ''
+        NODE_PATH: ''
+        SLOP_POLICY: ${{ github.action_path }}/policy/${{ github.repository_owner }}__${{ github.event.repository.name }}/policy.json
+        SLOP_WRITER: ${{ github.action_path }}/baseline-writer.mjs
+      run: |
+        set -euo pipefail
+        node_path="$(command -v node)"
+        git_path="$(command -v git)"
+        case "$node_path:$git_path" in /*:/*) ;; *) echo "::error::slop-guard requires absolute node and git paths"; exit 1;; esac
+        case "$node_path:$git_path" in "$GITHUB_WORKSPACE"/*|*:"$GITHUB_WORKSPACE"/*) echo "::error::slop-guard tools must be outside the consumer workspace"; exit 1;; esac
+        case "$SLOP_WRITER:$SLOP_POLICY" in "$GITHUB_WORKSPACE"/*|*:"$GITHUB_WORKSPACE"/*) echo "::error::slop-guard must run from a pinned action outside the consumer workspace"; exit 1;; esac
+        hash_file() { "$node_path" -e 'const c=require("node:crypto"),f=require("node:fs");process.stdout.write(c.createHash("sha256").update(f.readFileSync(process.argv.at(-1))).digest("hex"))' "$1"; }
+        writer_digest="$(hash_file "$SLOP_WRITER")"
+        policy_digest="$(hash_file "$SLOP_POLICY")"
+        printf 'node=%s\ngit=%s\nwriter_digest=%s\npolicy_digest=%s\n' "$node_path" "$git_path" "$writer_digest" "$policy_digest" >>"$GITHUB_OUTPUT"
     - name: Fetch base revision
       shell: bash
       env:
         BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
+        SLOP_GIT: ${{ steps.slop-tools.outputs.git }}
       run: |
         set -euo pipefail
         if [ -n "$BASE_SHA" ]; then
-          git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          "$SLOP_GIT" cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || "$SLOP_GIT" fetch --no-tags --depth=1 origin "$BASE_SHA"
         fi
     - name: Run slop guard
       shell: bash
       env:
+        GH_TOKEN: ''
+        GITHUB_TOKEN: ''
+        INPUT_TOKEN: ''
         SLOP_ONLY: ${{ inputs.only }}
+        SLOP_NODE: ${{ steps.slop-tools.outputs.node }}
         SLOP_SCRIPT: ${{ github.action_path }}/slop-guard.mjs
         SLOP_POLICY_DIR: ${{ github.action_path }}/policy
         REPO: ${{ github.repository }}
@@ -46,30 +78,63 @@ runs:
         if [ "${{ github.event_name }}" = pull_request ] || [ "${{ github.event_name }}" = merge_group ]; then
           args+=(--base "$BASE_SHA")
         fi
-        node "$SLOP_SCRIPT" "${args[@]}"
-    - name: Lower the baseline for fixed debt
+        "$SLOP_NODE" "$SLOP_SCRIPT" "${args[@]}"
+    - name: Prepare lowered baseline
+      id: slop-prepare
       if: inputs.auto-shrink == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       shell: bash
       env:
-        GH_TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ''
+        GITHUB_TOKEN: ''
+        INPUT_TOKEN: ''
+        SLOP_NODE: ${{ steps.slop-tools.outputs.node }}
         SLOP_SCRIPT: ${{ github.action_path }}/slop-guard.mjs
         SLOP_POLICY_DIR: ${{ github.action_path }}/policy
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        HEAD_REF: ${{ github.event.pull_request.head.ref }}
         REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
         policy="$SLOP_POLICY_DIR/${REPO//\//__}/policy.json"
-        node "$SLOP_SCRIPT" --policy "$policy" --base "$BASE_SHA" --update --print-baseline-path >/tmp/slop-update.out 2>&1 || { echo "::warning::baseline update skipped"; exit 0; }
-        baseline="$(sed -n 's/^baseline-file=//p' /tmp/slop-update.out | tail -1)"
-        [ -n "$baseline" ] || exit 0
-        if git diff --quiet -- "$baseline"; then echo "baseline already minimal"; exit 0; fi
-        rel="$(git ls-files --full-name -- "$baseline")"
-        # Fail open: a missing permission or an API error warns and never fails the check.
-        if sha="$(gh api "repos/$REPO/contents/$rel?ref=$HEAD_REF" --jq .sha)" \
-          && gh api -X PUT "repos/$REPO/contents/$rel" -f message="chore(slop-guard): lower baseline for fixed debt" \
-            -f branch="$HEAD_REF" -f sha="$sha" -f content="$(base64 < "$baseline" | tr -d '\n')" >/dev/null; then
-          echo "baseline lowered on $HEAD_REF"
+        if "$SLOP_NODE" "$SLOP_SCRIPT" --policy "$policy" --base "$BASE_SHA" --update; then
+          echo "prepared=true" >>"$GITHUB_OUTPUT"
         else
-          echo "::warning::slop-guard could not commit the lowered baseline (no write permission?); run the guard with --update locally"
+          echo "prepared=false" >>"$GITHUB_OUTPUT"
+          echo "::warning::baseline update skipped"
+        fi
+    - name: Seal lowered baseline
+      id: slop-update
+      if: steps.slop-prepare.outputs.prepared == 'true'
+      shell: bash
+      env:
+        BASH_ENV: ''
+        GH_TOKEN: ''
+        GITHUB_TOKEN: ''
+        INPUT_TOKEN: ''
+        NODE_OPTIONS: ''
+        NODE_PATH: ''
+        SLOP_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        SLOP_GIT: ${{ steps.slop-tools.outputs.git }}
+        SLOP_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        SLOP_NODE: ${{ steps.slop-tools.outputs.node }}
+        SLOP_POLICY: ${{ github.action_path }}/policy/${{ github.repository_owner }}__${{ github.event.repository.name }}/policy.json
+        SLOP_POLICY_DIGEST: ${{ steps.slop-tools.outputs.policy_digest }}
+        SLOP_PROPOSAL: ${{ runner.temp }}/slop-guard-update-${{ github.run_id }}-${{ github.run_attempt }}.json
+        SLOP_REPOSITORY: ${{ github.repository }}
+        SLOP_WORKSPACE: ${{ github.workspace }}
+        SLOP_WRITER: ${{ github.action_path }}/baseline-writer.mjs
+        SLOP_WRITER_DIGEST: ${{ steps.slop-tools.outputs.writer_digest }}
+      run: |
+        set -euo pipefail
+        if ! "$SLOP_NODE" --input-type=module -e '
+          const c = await import("node:crypto"), f = await import("node:fs");
+          const descriptor = f.openSync(process.env.SLOP_WRITER, f.constants.O_RDONLY | f.constants.O_NOFOLLOW);
+          let source;
+          try { const stat = f.fstatSync(descriptor); if (!stat.isFile() || stat.size > 1048576) throw new Error("writer is not a bounded regular file"); source = f.readFileSync(descriptor, "utf8"); }
+          finally { f.closeSync(descriptor); }
+          if (c.createHash("sha256").update(source).digest("hex") !== process.env.SLOP_WRITER_DIGEST) throw new Error("writer integrity check failed");
+          try { await (await import(`data:text/javascript;base64,${Buffer.from(source).toString("base64")}`)).main(process.argv.at(-1)); }
+          catch (error) { console.error(`slop-guard baseline writer: ${error.message}`); process.exitCode = 1; }
+        ' seal; then
+          echo "ready=false" >>"$GITHUB_OUTPUT"
+          echo "::warning::slop-guard rejected the prepared baseline update"
         fi

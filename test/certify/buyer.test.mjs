@@ -11,7 +11,7 @@ import { domConfirms, summarizeScreen, runScreen, SCREEN_QUESTIONS } from '../..
 import { evaluate, fixProposals } from '../../certify/buyer/run.mjs';
 import { readReceipts, stateDir, validReceipt, writeReceipt, sealReceipt } from '../../certify/buyer/store.mjs';
 import { signReceipt, digestOf } from '../../certify/judge/receipt.mjs';
-import { RUBRIC_VERSION as WALK_RUBRIC } from '../../certify/judge/rubric.mjs';
+import { CONTROL_VERSION, RUBRIC_VERSION as WALK_RUBRIC } from '../../certify/judge/rubric.mjs';
 import { main } from '../../certify/buyer/cli.mjs';
 import { APPS, fixture, sample, envelope, fakeIngest, NOW, SHA, gateFixture } from './fixtures/support.mjs';
 
@@ -27,6 +27,7 @@ for (const app of APPS) {
     assert.equal(outcome.plan, app.plan);
     const prompt = buildBuyerPrompt({ persona: loadPersona({ ...f, ref: 'buyer' }), outcome, steps: STEPS, standIn: true });
     assert.ok(prompt.includes(`${app.price}/month`)); assert.ok(prompt.includes(app.freeAlternative));
+    assert.match(prompt, /advisory.*cannot authorize certification/i);
     assert.match(prompt, /STAND-IN/); assert.match(prompt, /3\.4s/);
     assert.ok(prompt.indexOf('1. objections') < prompt.indexOf('3. pPay'));
     writeFileSync(join(f.cwd, 'prices.txt'), `price=${app.price + 1}`);
@@ -44,6 +45,7 @@ for (const app of APPS) {
     const receipt = await evaluate({ ...f, walk: 'unused', persona: 'buyer', now: () => NOW,
       ingest: fakeIngest(f), run: async (_args, cwd) => { frameDir = cwd; return envelope(sample()); } });
     assert.equal(receipt.verdict, 'pay'); assert.equal(receipt.pPay, 0.7);
+    assert.equal(receipt.decisionRole, 'advisory');
     assert.equal(receipt.app, app.app); assert.equal(receipt.sha, SHA);
     assert.equal(receipt.walkSubject, 'buyer'); assert.equal(receipt.objections[0].tSec, 3.4);
     assert.ok(validReceipt(receipt)); assert.equal(existsSync(frameDir), false);
@@ -194,9 +196,9 @@ test('buyer CLI runs and calibrates with config, rejects missing inputs', async 
   const args = ['--app-config', 'certification/app.json'];
   let called = false;
   assert.equal(await main(['run', ...args, '--walk', 'walk', '--persona', 'buyer'], { cwd: f.cwd,
-    evaluateRun: async input => { called = true; assert.equal(input.config.app, f.config.app); return { verdict: 'pay', persona: {}, objections: [] }; } }), 0);
+    evaluateRun: async input => { called = true; assert.equal(input.config.app, f.config.app); return { verdict: 'abstain', persona: {}, objections: [] }; } }), 0);
   assert.ok(called);
-  assert.equal(await main(['calibrate', ...args], { cwd: f.cwd, calibrateRun: async () => ({ status: 'failed', checks: [] }) }), 1);
+  assert.equal(await main(['calibrate', ...args], { cwd: f.cwd, calibrateRun: async () => ({ status: 'failed', checks: [] }) }), 0);
   for (const args of [[], ['run'], ['run', '--app-config', 'missing'], ['run', '--app-config', 'certification/app.json'], ['gate', '--app-config', 'certification/app.json']]) await assert.rejects(main(args, { cwd: f.cwd }));
 });
 test('buyer CLI gate verifies a signed judgement and stored own-walk evidence before asking Tim', async t => {
@@ -208,9 +210,9 @@ test('buyer CLI gate verifies a signed judgement and stored own-walk evidence be
     for (const row of gateFixture(f.config).receipts) writeReceipt(sealReceipt({ ...row, at }), { ...f, state: stateDir(f.config) });
     const judgement = signReceipt({ schema: 'company.walk-judgement/v1', app: f.config.app, sourceSha: SHA,
       judgedAt: at, walkId: 'fixture-walk', surface: 'web', model: 'claude-opus-5-5', rubricVersion: WALK_RUBRIC,
-      configDigest: digestOf(f.config), verdict: 'pass',
-      stages: f.config.goldenPath.stages.map(stage => ({ stageId: stage.id, verdict: 'pass' })),
-      steps: f.config.goldenPath.stages.map(stage => ({ stageId: stage.id, verdict: 'pass' })),
+      controlVersion: CONTROL_VERSION, modelAdvisory: true, configDigest: digestOf(f.config), verdict: 'pass',
+      stages: f.config.goldenPath.stages.map(stage => ({ stageId: stage.id, controlVersion: CONTROL_VERSION, verdict: 'pass' })),
+      steps: f.config.goldenPath.stages.map(stage => ({ stageId: stage.id, controlVersion: CONTROL_VERSION, verdict: 'pass' })),
     }, 'fixture-key');
     const path = join(f.root, 'judgement.json'); writeFileSync(path, JSON.stringify(judgement));
     const args = ['gate', '--app-config', 'certification/app.json', '--subject', 'buyer', '--sha', SHA, '--cert', path];

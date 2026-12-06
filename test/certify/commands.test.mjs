@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { appConfig, receiptInput } from './fixtures/app.mjs';
 import { runCommand } from '../../certify/commands.mjs';
 import { cleanControlSnapshot, CONTROL_REGISTRY } from '../../certify/privacy/privacy-rules.mjs';
-import { verifyReceipt } from '../../certify/receipt.mjs';
+import { attestEvidence, receiptDigest, verifyReceipt } from '../../certify/receipt.mjs';
 
 function app(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'certkit-cli-')); t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -20,20 +20,42 @@ function app(t) {
   write('calibration.json', config.calibration);
   return { config, cwd, write, read: name => JSON.parse(readFileSync(join(cwd, name), 'utf8')) };
 }
-test('receipt CLI assembles JSON; publish signs and sends only the signed result to publisher', async t => {
+test('receipt CLI drafts locally; publish reconstructs only signed stage evidence', async t => {
   const a = app(t); const input = receiptInput(a.config);
   for (const kind of ['walk', 'buyer', 'privacy']) a.write(`${kind}.json`, input[kind]);
   assert.equal(await runCommand('receipt', ['--config', 'app.json', '--walk', 'walk.json', '--buyer', 'buyer.json', '--privacy', 'privacy.json', '--out', 'receipt.json'], { cwd: a.cwd }), 0);
   assert.equal(a.read('receipt.json').verdict, 'blocked');
-  const env = { CERT_RECEIPT_SIGNING_KEY: 'synthetic-test-key', GITHUB_TOKEN: 'test-token', GITHUB_REPOSITORY: 'example/app' };
+  const keys = Object.fromEntries(['walk', 'privacy', 'buyer'].map(stage => [stage, generateKeyPairSync('ed25519')]));
+  const writeEvidence = config => {
+    const configDigest = receiptDigest(config);
+    for (const stage of ['walk', 'privacy', 'buyer']) a.write(`${stage}-evidence.json`,
+      attestEvidence(stage, input[stage], { app: config.app, repository: 'example/app',
+        sha: input.walk.sha, runId: input.walk.runId, configDigest,
+        privateKey: keys[stage].privateKey, keyId: `${stage}-fixture` }));
+  };
+  writeEvidence(a.config);
+  const env = { CERT_RECEIPT_SIGNING_KEY: 'synthetic-test-key', GITHUB_TOKEN: 'test-token',
+    GITHUB_REPOSITORY: 'example/app', GITHUB_SHA: input.walk.sha, GITHUB_RUN_ID: input.walk.runId,
+    CERT_WALK_EVIDENCE_PUBLIC_KEY: keys.walk.publicKey.export({ type: 'spki', format: 'pem' }),
+    CERT_PRIVACY_EVIDENCE_PUBLIC_KEY: keys.privacy.publicKey.export({ type: 'spki', format: 'pem' }),
+    CERT_BUYER_EVIDENCE_PUBLIC_KEY: keys.buyer.publicKey.export({ type: 'spki', format: 'pem' }) };
   const calls = [];
   const opts = { cwd: a.cwd, env, publishFn: async (receipt, options) => { calls.push({ receipt, options }); return { deployment: { id: 1 } }; } };
-  assert.equal(await runCommand('publish', ['--config', 'app.json', '--receipt', 'receipt.json', '--out', 'published.json'], opts), 0);
+  await assert.rejects(runCommand('publish', ['--config', 'app.json', '--receipt', 'receipt.json'], opts), /--walk-evidence required/);
+  const publishArgs = ['--config', 'app.json', '--walk-evidence', 'walk-evidence.json',
+    '--privacy-evidence', 'privacy-evidence.json', '--buyer-evidence', 'buyer-evidence.json'];
+  assert.equal(await runCommand('publish', [...publishArgs, '--out', 'published.json'], opts), 0);
   assert.equal(verifyReceipt(calls[0].receipt, { key: env.CERT_RECEIPT_SIGNING_KEY }), true);
   assert.equal(calls[0].options.repo, env.GITHUB_REPOSITORY);
+  assert.equal(calls[0].options.sha, env.GITHUB_SHA); assert.equal(calls[0].options.runId, env.GITHUB_RUN_ID);
+  const tampered = a.read('walk-evidence.json'); tampered.artifact.stages = [];
+  a.write('walk-evidence.json', tampered);
+  await assert.rejects(runCommand('publish', publishArgs, opts), /signed walk evidence/);
+  assert.equal(calls.length, 1);
   // The app calibration FILE is authoritative over an in-memory default.
   a.write('calibration.json', { positiveCanaries: ['positive'] });
-  assert.equal(await runCommand('publish', ['--config', 'app.json', '--receipt', 'receipt.json'], opts), 1);
+  writeEvidence({ ...a.config, calibration: { positiveCanaries: ['positive'] } });
+  assert.equal(await runCommand('publish', publishArgs, opts), 1);
   assert.equal(calls[1].receipt.verdict, 'blocked');
 });
 test('privacy CLI writes evidence and markdown, failing closed on incomplete coverage', async t => {

@@ -16,10 +16,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Install CLIs
-        run: |
-          npm i -g vercel@59 >/dev/null 2>&1 || true
-          curl -Ls https://cli.doppler.com/install.sh | sudo sh >/dev/null 2>&1 || true
       - name: Scan
         env:
           GH_TOKEN: ${{ secrets.RESOURCE_SCAN_GH_TOKEN || github.token }}

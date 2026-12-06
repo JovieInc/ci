@@ -5,7 +5,7 @@ import { extractMentions, checkMentions, recordMentions } from '../guards/mentio
 import { canCreate } from '../guards/resources.mjs';
 import { measure, compare } from '../guards/size.mjs';
 import { evaluate, verifyPin } from '../guards/drift.mjs';
-import { classify } from '../scripts/resource-drift.mjs';
+import { classify, collect } from '../scripts/resource-drift.mjs';
 
 const al = JSON.parse(readFileSync(new URL('../canon/mention-allowlist.json', import.meta.url)));
 const reg = JSON.parse(readFileSync(new URL('../canon/resources.json', import.meta.url)));
@@ -126,6 +126,103 @@ test('drift scan: unseen GitHub repositories are unknown, not orphaned', () => {
     assert.doesNotMatch(finding.proposedAction, /remove entry|recreate/i);
   }
   assert.deepEqual(classify(registry, {}), [], 'a skipped source is not a complete inventory');
+});
+
+test('drift scan: provider APIs receive only their corresponding token', async () => {
+  const calls = [];
+  const response = (body) => ({ ok: true, status: 200, json: async () => body });
+  const request = async (url, init) => {
+    calls.push({ url, init });
+    const parsed = new URL(url);
+    if (parsed.hostname === 'api.github.com') {
+      const { variables } = JSON.parse(init.body);
+      return response({ data: { repositoryOwner: { repositories: {
+        nodes: [{ name: `${variables.owner}-active`, isArchived: false }, { name: 'archived', isArchived: true }],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      } } } });
+    }
+    if (parsed.hostname === 'api.vercel.com') {
+      return response({ projects: [{ name: `${parsed.searchParams.get('slug')}-project` }], pagination: {} });
+    }
+    if (parsed.hostname === 'api.doppler.com') return response({ projects: [{ slug: 'secrets-project', name: 'Secrets Project' }] });
+    throw new Error(`unexpected API origin ${parsed.origin}`);
+  };
+  const registry = { nonCanonicalGithubOwners: ['meetjovie'] };
+  const { actual, skipped } = await collect(registry, { request, env: {
+    GH_TOKEN: 'github-token', VERCEL_TOKEN: 'vercel-token', DOPPLER_TOKEN: 'doppler-token',
+  } });
+
+  assert.deepEqual(skipped, []);
+  assert.deepEqual(actual, {
+    'github-repo': ['JovieInc/JovieInc-active', 'meetjovie/meetjovie-active'],
+    'vercel-project': ['jovie-project', 'tim-white-s-team-project'],
+    'doppler-project': ['secrets-project'],
+  });
+  const expectedTokens = {
+    'api.github.com': 'github-token',
+    'api.vercel.com': 'vercel-token',
+    'api.doppler.com': 'doppler-token',
+  };
+  for (const { url, init } of calls) {
+    assert.equal(init.redirect, 'error');
+    const expected = expectedTokens[new URL(url).hostname];
+    assert.equal(init.headers.Authorization, `Bearer ${expected}`);
+    for (const value of Object.values(expectedTokens)) {
+      assert.equal(JSON.stringify(init).includes(value), value === expected);
+    }
+  }
+});
+
+test('drift scan: follows every provider page and never invents an empty inventory on errors', async () => {
+  const response = body => ({ ok: true, json: async () => body });
+  const request = async (url, init) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'api.github.com') {
+      const { after } = JSON.parse(init.body).variables;
+      return response({ data: { repositoryOwner: { repositories: {
+        nodes: [{ name: after ? 'second' : 'first', isArchived: false }],
+        pageInfo: { hasNextPage: !after, endCursor: after ? null : 'second-page' },
+      } } } });
+    }
+    if (parsed.hostname === 'api.vercel.com') {
+      const after = parsed.searchParams.get('from');
+      return response({ projects: [{ name: after ? 'second' : 'first' }], pagination: { next: after ? null : 123 } });
+    }
+    const page = Number(parsed.searchParams.get('page'));
+    return response({ projects: Array.from({ length: page === 1 ? 100 : 1 }, (_, i) => ({ slug: `secret-${page}-${i}` })) });
+  };
+  const env = { GH_TOKEN: 'synthetic-gh', VERCEL_TOKEN: 'synthetic-vercel', DOPPLER_TOKEN: 'synthetic-doppler' };
+  const registry = { nonCanonicalGithubOwners: [] };
+  const result = await collect(registry, { request, env });
+  assert.deepEqual(result.skipped, []);
+  assert.deepEqual(result.actual['github-repo'], ['JovieInc/first', 'JovieInc/second']);
+  assert.deepEqual(result.actual['vercel-project'], ['first', 'second']);
+  assert.equal(result.actual['doppler-project'].length, 101);
+  const failed = await collect(registry, { env, request: async () => ({ ok: false, status: 403 }) });
+  assert.deepEqual(failed.actual, {});
+  assert.equal(failed.skipped.length, 3);
+  assert.ok(failed.skipped.every(message => message.includes('403')));
+});
+
+test('drift scan: missing provider credentials remain skipped', async () => {
+  const { actual, skipped } = await collect({ nonCanonicalGithubOwners: [] }, {
+    request: () => { throw new Error('network request must not be attempted'); },
+    env: {},
+  });
+  assert.deepEqual(actual, {});
+  assert.deepEqual(skipped, [
+    'github: github: token is not configured',
+    'vercel: vercel: token is not configured',
+    'doppler: doppler: token is not configured',
+  ]);
+});
+
+test('drift scan: credentialed step has no mutable installer or CLI subprocess', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/resource-drift-scan.yml', import.meta.url), 'utf8');
+  const scanner = readFileSync(new URL('../scripts/resource-drift.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /npm\s+(?:i|install)|curl[^\n]*\|\s*(?:sudo\s+)?sh/);
+  assert.doesNotMatch(scanner, /node:child_process|execFileSync|spawnSync/);
+  for (const origin of ['api.github.com', 'api.vercel.com', 'api.doppler.com']) assert.match(scanner, new RegExp(`https://${origin.replaceAll('.', '\\.')}`));
 });
 
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';

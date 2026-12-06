@@ -1,0 +1,64 @@
+name: Publish lowered slop baseline
+on:
+  workflow_call:
+    inputs:
+      proposal-artifact:
+        description: Artifact containing the single JSON proposal from slop-guard
+        required: true
+        type: string
+      proposal-digest:
+        description: Baseline digest returned by slop-guard
+        required: true
+        type: string
+permissions: {}
+jobs:
+  publish:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Bind publisher source
+        id: source
+        env:
+          WORKFLOW_JOB: ${{ toJSON(job) }}
+        run: |
+          set -euo pipefail
+          ci_sha="$(jq -er 'select(.workflow_repository == "JovieInc/ci" and .workflow_file_path == ".github/workflows/slop-guard-publish.yml") | .workflow_sha | strings | select(test("^[0-9a-f]{40}$"))' <<<"$WORKFLOW_JOB")"
+          echo "ci-sha=$ci_sha" >> "$GITHUB_OUTPUT"
+      # This fresh runner never checks out the proposed consumer revision or executes its code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JovieInc/ci
+          ref: ${{ steps.source.outputs.ci-sha }}
+          path: .company-ci
+          persist-credentials: false
+      - uses: ./.company-ci/actions/setup-github-cli
+      - name: Read proposal as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROPOSAL_ARTIFACT: ${{ inputs.proposal-artifact }}
+        run: |
+          set -euo pipefail
+          artifact_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" |
+            python3 -c 'import json,os,sys; rows=[a for p in json.load(sys.stdin) for a in p["artifacts"] if a["name"] == os.environ["PROPOSAL_ARTIFACT"] and not a["expired"]]; assert len(rows)==1, "expected exactly one current-run proposal artifact"; value=rows[0]["id"]; assert isinstance(value,int) and value>0; print(value)')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/slop-proposal.zip"
+          python3 .company-ci/actions/slop-guard/read-proposal.py "$RUNNER_TEMP/slop-proposal.zip" "$RUNNER_TEMP/slop-proposal.json"
+      - name: Validate and publish only a shrink
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOP_API_URL: ${{ github.api_url }}
+          SLOP_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SLOP_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SLOP_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          SLOP_EXPECTED_DIGEST: ${{ inputs.proposal-digest }}
+          SLOP_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          export SLOP_PROPOSAL="$RUNNER_TEMP/slop-proposal.json"
+          export SLOP_POLICY="$GITHUB_WORKSPACE/.company-ci/actions/slop-guard/policy/${GITHUB_REPOSITORY//\//__}/policy.json"
+          SLOP_POLICY_DIGEST="$(sha256sum "$SLOP_POLICY" | cut -d' ' -f1)"
+          export SLOP_POLICY_DIGEST
+          node .company-ci/actions/slop-guard/baseline-writer.mjs write

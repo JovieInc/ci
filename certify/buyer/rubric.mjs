@@ -1,7 +1,7 @@
 import { describeOutcome } from './outcome.mjs';
 
-export const RUBRIC_VERSION = 'company.buyer-rubric/v1';
-export const RECEIPT_SCHEMA = 'company.buyer-eval-receipt/v1';
+export const RUBRIC_VERSION = 'company.buyer-rubric/v2';
+export const RECEIPT_SCHEMA = 'company.buyer-eval-receipt/v2';
 
 /** Strong-tier verdict thresholds (policy until real outcomes calibrate them). */
 /**
@@ -54,7 +54,7 @@ export function buildBuyerPrompt({
       return lines.join('\n');
     })
     .join('\n\n');
-  return `You are a conversion forecaster. You are shown a screen recording (as frames plus visible text) of one person's product session, in order. Predict that person's real behavior.
+  return `You are an advisory conversion forecaster. You are shown a screen recording (as frames plus visible text) of one person's product session, in order. Predict that person's real behavior. Your output cannot authorize certification.
 
 The person: ${persona.brief}
 ${

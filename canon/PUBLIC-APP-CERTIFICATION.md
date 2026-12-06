@@ -13,7 +13,7 @@ this automatically. No per-app opt-in."
 ## What "certified" means
 
 An app is certified on a production SHA when one signed receipt
-(`company.cert-receipt/v1`) shows all of these, each folded strictly (at least
+(`company.cert-receipt/v2`) shows all of these, each folded strictly (at least
 one check, every check passed; skipped, blocked or missing is never green):
 
 1. **Golden-path walk.** An agent walks production on video, with canary or
@@ -22,19 +22,21 @@ one check, every check passed; skipped, blocked or missing is never green):
    every frame. Each stage asserts its semantic outcome with an oracle (this
    user, the value they asked for), never presence alone. Error, quota,
    placeholder, empty and "coming soon" surfaces fail, including a 200 with an
-   error body (`certify/lib/outcome-verifier.mjs`).
+   error body (`certify/lib/outcome-verifier.mjs`). A trusted `oraclePattern`
+   deterministically checks each stage's DOM; vision-model findings are advisory
+   and cannot set the signed stage verdict.
 2. **Buyer eval: would this person pay.** The walk is judged as the buyer by a
    strong-tier model in isolation (no repo, no company memory; contamination
    canary voids a sample). Outcome: a paid conversion at the live price, read
    from the app's own price source, failing closed if unparseable.
-   - Calibration holds on the current rubric: at least 3 known-bad walks are
-     `no_pay`, and the off-ICP control is `no_pay`. A judge that says pay to a
-     control is sycophantic and its yes means nothing.
-   - "Ready" needs a positive canary plus a `pay` verdict (median p >= 0.60,
-     every coherent sample >= 0.50, entering ready >= 0.65). Until a positive
-     canary exists the buyer gate stays closed by design; certification then
-     records the buyer verdicts and objections and files them as work.
-   - The gate output means "ask Tim". Nothing is ever sent to a real user.
+   - Calibration retains at least 3 known-bad walks, a positive canary and an
+     off-ICP control as advisory product diagnostics. Their model verdicts and
+     probabilities never authorize or block certification.
+   - "Ready" requires the signed deterministic walk for the exact own-account
+     evidence and explicit Tim approval. The gate signs that authorization;
+     model `pay`, `no_pay`, `abstain` and calibration outputs remain advisory.
+   - The gate output means approval of recorded canary evidence only. Nothing
+     is ever sent to a real user.
 3. **Privacy compliance.** Inventory crawl of public and input pages under the
    app's scenarios, rules with negative controls (a run whose seeded
    violations do not all fail is itself a failure), an evidence log, and a
@@ -109,5 +111,7 @@ profile, tracker registry, customer channels, waste and capacity ids.
   app, commit and receipt time. Set `CERT_RECEIPT_DIR` on the certification
   runner to keep full signed receipts in an existing private evidence directory.
   Each receipt is retained under its digest and verified on retry.
+  After updating the consumer workflow pin, run certification again to publish
+  a v2 summary from signed stage evidence.
 - New apps get an `enforceFrom` date at registration (default: 7 days).
   Before it, a missing receipt warns; after it, it fails.

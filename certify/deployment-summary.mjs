@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export const DEPLOYMENT_SUMMARY_SCHEMA = 'company.certification-deployment/v1';
+export const DEPLOYMENT_SUMMARY_SCHEMA = 'company.certification-deployment/v2';
 const identity = /^[a-z0-9._:-]{1,128}$/i;
 const hexDigest = /^[a-f0-9]{64}$/;
 const gitSha = /^[a-f0-9]{40,64}$/i;

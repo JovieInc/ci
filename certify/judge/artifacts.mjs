@@ -15,9 +15,13 @@ export function appFile(cwd, ref) {
 
 export function requiredStages(config, surface) {
   const stages = config.goldenPath?.stages?.filter(stage => !stage.surface || stage.surface === surface);
-  if (!stages?.length || stages.some(stage => !stage.id || !stage.oracle) ||
+  if (!stages?.length || stages.some(stage => !stage.id || !stage.oracle || !stage.oraclePattern) ||
       new Set(stages.map(stage => stage.id)).size !== stages.length) {
-    throw new Error('nonempty, unique stages with semantic oracles are required');
+    throw new Error('nonempty, unique stages with semantic and deterministic DOM oracles are required');
+  }
+  for (const stage of stages) {
+    try { new RegExp(stage.oraclePattern, 'iu'); }
+    catch { throw new Error(`invalid deterministic DOM oracle for stage ${stage.id}`); }
   }
   return stages;
 }

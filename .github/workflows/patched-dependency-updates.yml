@@ -83,9 +83,49 @@ jobs:
           path: ${{ runner.temp }}/patch-discovery.json
           if-no-files-found: error
           retention-days: 7
-  qualify:
+  verify:
     needs: discover
-    if: needs.discover.outputs.candidates != '[]'
+    if: needs.discover.outputs.candidates != '[]' && inputs.verification-script != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        candidate: ${{ fromJSON(needs.discover.outputs.candidates) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JovieInc/ci
+          ref: ${{ needs.discover.outputs.ci-sha }}
+          path: .company-ci
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: consumer/${{ inputs.working-directory }}/package.json
+          run_install: false
+      - name: Verify the frozen candidate without artifact access
+        env:
+          PROJECT_DIR: ${{ inputs.working-directory }}
+          PACKAGE: ${{ matrix.candidate.name }}
+          FROM: ${{ matrix.candidate.from }}
+          TO: ${{ matrix.candidate.to }}
+          INTEGRITY: ${{ matrix.candidate.integrity }}
+          PATCH_COMPANION_OVERRIDES: ${{ inputs.companion-overrides }}
+          VERIFY_SCRIPT: ${{ inputs.verification-script }}
+        run: node .company-ci/scripts/patch-qualification.mjs verify
+  qualify:
+    needs: [discover, verify]
+    if: ${{ !cancelled() && needs.discover.outputs.candidates != '[]' && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -114,7 +154,7 @@ jobs:
           version: 9.15.9
           run_install: false
       - id: materialize
-        name: Reapply patch, qualify frozen install, verify and bundle allowed files
+        name: Reapply and bundle the verified candidate on a fresh runner
         env:
           PROJECT_DIR: ${{ inputs.working-directory }}
           PACKAGE: ${{ matrix.candidate.name }}
@@ -124,7 +164,7 @@ jobs:
           QUALIFIER_SHA: ${{ needs.discover.outputs.ci-sha }}
           PATCH_COMPANION_OVERRIDES: ${{ inputs.companion-overrides }}
           REFRESH_DOCS: ${{ inputs.refresh-documentation }}
-          VERIFY_SCRIPT: ${{ inputs.verification-script }}
+          VERIFIED_SCRIPT: ${{ inputs.verification-script }}
         run: node .company-ci/scripts/patch-qualification.mjs qualify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -171,7 +211,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   result:
-    needs: [discover, qualify]
+    needs: [discover, verify, qualify]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -181,8 +221,11 @@ jobs:
           DISCOVERY: ${{ needs.discover.result }}
           BLOCKED: ${{ needs.discover.outputs.blocked }}
           CANDIDATES: ${{ needs.discover.outputs.candidates }}
+          VERIFICATION: ${{ needs.verify.result }}
+          VERIFY_SCRIPT: ${{ inputs.verification-script }}
           QUALIFIED: ${{ needs.qualify.result }}
         run: |
           set -euo pipefail
           test "$DISCOVERY" = success && test "$BLOCKED" = 0 || exit 1
+          if [ -n "$VERIFY_SCRIPT" ] && [ "$CANDIDATES" != '[]' ]; then test "$VERIFICATION" = success; else test "$VERIFICATION" = skipped; fi
           if [ "$CANDIDATES" = '[]' ]; then test "$QUALIFIED" = skipped; else test "$QUALIFIED" = success; fi

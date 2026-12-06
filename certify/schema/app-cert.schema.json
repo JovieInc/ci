@@ -19,12 +19,13 @@
           "minItems": 5,
           "items": {
             "type": "object",
-            "required": ["id", "kind", "oracle"],
+            "required": ["id", "kind", "oracle", "oraclePattern"],
             "properties": {
               "id": { "type": "string" },
               "kind": { "enum": ["entry", "signup", "onboarding", "first-value", "paid-conversion", "retention"] },
               "surface": { "type": "string" },
-              "oracle": { "type": "string", "description": "Semantic outcome the frame judge must see. Never presence alone." }
+              "oracle": { "type": "string", "description": "Semantic outcome shown to the advisory frame judge. Never presence alone." },
+              "oraclePattern": { "type": "string", "minLength": 1, "description": "Trusted case-insensitive regular expression that must match the recorded DOM before this stage can pass." }
             }
           }
         },

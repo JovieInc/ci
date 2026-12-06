@@ -27,3 +27,6 @@ jobs:
         env:
           SLOP_TS_DIR: ${{ runner.temp }}/ts/node_modules/typescript
         run: node --test actions/slop-guard/slop-guard.test.mjs
+
+      - name: Proposal archive boundary tests
+        run: python3 -m unittest discover -s tests -p test_baseline_proposal.py -v

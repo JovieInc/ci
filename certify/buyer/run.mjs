@@ -49,6 +49,7 @@ export async function evaluate({ cwd = process.cwd(), config, walk: source, pers
     };
     const receipt = clean({ schema: RECEIPT_SCHEMA, app: config.app, configDigest: digestOf(config),
       rubric: RUBRIC_VERSION, at: new Date(now()).toISOString(), sha: walk.sourceSha ?? sha ?? null,
+      decisionRole: 'advisory',
       subject: persona.id, persona: { id: persona.id, tier: persona.tier, control: persona.control === true },
       walkSubject: walk.subjectId, walkId: walk.walkId ?? null, holdout, calibrationId: calibrationId ?? null,
       expect: holdout ? expect : null, outcome, verdict, pPay: strong?.pPay ?? (screenNo ? 0 : null),

@@ -4,19 +4,14 @@ inputs:
   key-id: { required: true }
   issuer-id: { required: true }
   key-content: { required: true, description: 'Base64-encoded .p8 key content' }
-  output-path: { default: 'fastlane/api_key.json' }
+  output-path:
+    default: api_key.json
+    description: Filename only; the action creates it in a fresh RUNNER_TEMP directory
+outputs:
+  path:
+    description: Absolute path to the generated App Store Connect API key JSON
 runs:
-  using: composite
-  steps:
-    - shell: bash
-      run: |
-        mkdir -p "$(dirname '${{ inputs.output-path }}')"
-        cat > '${{ inputs.output-path }}' <<JSON
-        {
-          "key_id": "${{ inputs.key-id }}",
-          "issuer_id": "${{ inputs.issuer-id }}",
-          "key": "${{ inputs.key-content }}",
-          "is_key_content_base64": true,
-          "in_house": false
-        }
-        JSON
+  using: node24
+  main: index.mjs
+  post: post.mjs
+  post-if: always()

@@ -45,10 +45,18 @@ export async function runCommand(cmd, args, { cwd = process.cwd(), env = process
   }
   if (cmd === 'publish') {
     const calibration = JSON.parse(readFileSync(resolve(cwd, config.buyer.calibration), 'utf8'));
-    const signed = signReceipt(read('receipt'), { config: { ...config, calibration }, key: env.CERT_RECEIPT_SIGNING_KEY });
+    const repository = values.repo ?? env.GITHUB_REPOSITORY;
+    const evidence = { walk: read('walk-evidence'), privacy: read('privacy-evidence'),
+      buyer: read('buyer-evidence') };
+    const signed = signReceipt(evidence, { config: { ...config, calibration }, repository,
+      sha: env.GITHUB_SHA, runId: env.GITHUB_RUN_ID, publicKeys: {
+        walk: env.CERT_WALK_EVIDENCE_PUBLIC_KEY,
+        privacy: env.CERT_PRIVACY_EVIDENCE_PUBLIC_KEY,
+        buyer: env.CERT_BUYER_EVIDENCE_PUBLIC_KEY,
+      }, key: env.CERT_RECEIPT_SIGNING_KEY, judgeSigningKey: env.CERT_JUDGE_SIGNING_KEY });
     const receiptDirectory = values['receipt-dir'] ?? env.CERT_RECEIPT_DIR;
     if (receiptDirectory) retainReceipt(signed, resolve(cwd, receiptDirectory));
-    const result = await publishFn(signed, { repo: values.repo ?? env.GITHUB_REPOSITORY,
+    const result = await publishFn(signed, { repo: repository, sha: env.GITHUB_SHA, runId: env.GITHUB_RUN_ID,
       token: env.GITHUB_TOKEN, key: env.CERT_RECEIPT_SIGNING_KEY });
     if (values.out) write({ receipt: signed, ...result });
     return signed.verdict === 'certified' ? 0 : 1;

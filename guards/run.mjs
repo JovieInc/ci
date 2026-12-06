@@ -5,11 +5,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { run as size, scopeFor } from './size.mjs';
 import { checkMentions, DEFAULT_ALLOWLIST } from './mention.mjs';
+import { checkBaselineIntegrity } from './baseline-integrity.mjs';
 
 export const POINTER = 'JovieInc/ci canon/COMPANY.md';
 export const AUTOMATION_POINTER = 'JovieInc/ci canon/AUTOMATION.md';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fails = [];
+
+// A proposed checkout may tighten consumer baselines, but it cannot expand or
+// remove the policy inputs used to judge that same change.
+fails.push(...checkBaselineIntegrity().map((f) => `baseline-integrity: ${f}`));
 
 // 1. AGENTS.md is the canonical file and points at the company canon.
 //    CLAUDE.md, if present, must be a symlink to AGENTS.md (never the reverse).

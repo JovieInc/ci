@@ -19,10 +19,14 @@ fingerprints. A fingerprint is a review trigger, not proof of prose accuracy.
 
    ```sh
    python3 scripts/repository_docs.py --root /path/to/consumer --write \
+     --trusted-revision <known-good-full-consumer-commit> \
      --upstream JovieInc/ci=/path/to/ci \
      --upstream JovieInc/Jovie=/path/to/Jovie
    ```
 
+   The trusted revision must be a reviewed consumer commit whose registry already
+   assigns every generated output and import destination. Destinations must be
+   regular tracked files there; VCS metadata and symbolic-link paths are rejected.
 4. Review the diff and run the vendored `python3 scripts/repository_docs.py`.
 5. Open an independently checked consumer PR. Revert that consumer commit to
    roll back; sibling repos retain their pins and continue shipping.
@@ -32,7 +36,8 @@ projection are written. README and AGENTS stay locally owned. Without upstream
 arguments the check proves offline parity to the declared pin, not freshness of
 the pin or remote availability. Update-time Git readback proves source bytes.
 After a local manifest/workflow edit, review its documentation and regenerate
-with `python3 scripts/repository_docs.py --write` in the consumer.
+with `python3 scripts/repository_docs.py --write --trusted-revision <known-good-full-consumer-commit>`
+in the consumer.
 
 ## Qualification
 

@@ -7,8 +7,11 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createPackageLaunch } from './external.mjs';
+import { assertRevisionShrink, assertShrink, createProposal, digest, resolveBaselinePath, validateProposal, writeProposal } from './baseline-writer.mjs';
 
 const SCRIPT = path.resolve(import.meta.dirname, 'slop-guard.mjs');
+const PACKAGE_RUNNER = path.resolve(import.meta.dirname, 'package-runner.mjs');
 const tsDir = process.env.SLOP_TS_DIR ?? path.dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 const git = (d, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...a], { cwd: d, encoding: 'utf8' });
 
@@ -35,6 +38,112 @@ const commit = (d, m = 'c') => { git(d, 'add', '-A'); git(d, 'commit', '-qm', m)
 const lines = (n) => 'export const x = 1;\n'.repeat(n);
 const baseOf = (d) => JSON.parse(fs.readFileSync(path.join(d, '.slop-baseline.json')));
 const flagged = (r, name) => new RegExp(`(NEW|GREW)[^\\n]*\\n(\\s+[^\\n]*\\n)*?\\s+${name}`).test(r.stdout);
+
+test('auto-shrink keeps the write token on a separate runner from consumer analysis', () => {
+  const action = fs.readFileSync(path.resolve(import.meta.dirname, 'action.yml'), 'utf8');
+  const publisher = fs.readFileSync(path.resolve(import.meta.dirname, '../../.github/workflows/slop-guard-publish.yml'), 'utf8');
+  assert.doesNotMatch(action, /\$\{\{ inputs\.token|name: Commit lowered baseline/);
+  assert.match(action, /GH_TOKEN: ''/);
+  assert.match(action, /GITHUB_TOKEN: ''/);
+  assert.match(action, /INPUT_TOKEN: ''/);
+  assert.match(action, /proposal-path:/);
+  assert.match(publisher, /runs-on: ubuntu-24.04/);
+  assert.match(publisher, /contents: write/);
+  assert.match(publisher, /actions: read/);
+  assert.match(publisher, /ref: \$\{\{ steps\.source\.outputs\.ci-sha \}\}/);
+  assert.match(publisher, /baseline-writer\.mjs write/);
+  assert.doesNotMatch(publisher, /slop-guard\.mjs|--update|npm |pnpm |unzip /);
+});
+
+test('baseline writer accepts only bound shrink-only proposals', () => {
+  const before = { size: { 'src/old.ts': 520, 'src/fixed.ts': 530 }, knip: { 'src/a.ts:exports': 2 } };
+  const lowered = { size: { 'src/new.ts': 500 }, knip: {} };
+  const renames = new Map([['src/old.ts', 'src/new.ts']]);
+  assert.doesNotThrow(() => assertShrink(before, lowered, renames));
+  assert.doesNotThrow(() => assertRevisionShrink(before, { size: { 'src/old.ts': 510 }, knip: {} }, renames));
+  assert.throws(() => assertShrink(before, { ...lowered, size: { 'src/new.ts': 521 } }, renames), /raised entry/);
+  assert.throws(() => assertShrink(before, { ...lowered, size: { 'src/injected.ts': 1 } }, renames), /added entry/);
+
+  const content = JSON.stringify(lowered, null, 2) + '\n';
+  const identity = { repository: 'JovieInc/example', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), path: 'config/slop-guard/baseline.json' };
+  const proposal = createProposal({ ...identity, baselinePath: identity.path, content });
+  assert.deepEqual(validateProposal(proposal, { ...identity, digest: proposal.digest }), lowered);
+  assert.throws(() => validateProposal({ ...proposal, path: 'package.json' }, { ...identity, digest: proposal.digest }), /identity mismatch/);
+  assert.throws(() => validateProposal({ ...proposal, content: content.replace('500', '499') }, { ...identity, digest: proposal.digest }), /digest mismatch/);
+  const policyPath = path.resolve(import.meta.dirname, 'policy/JovieInc__Jovie/policy.json');
+  const policyDigest = digest(fs.readFileSync(policyPath, 'utf8'));
+  assert.equal(resolveBaselinePath(policyPath, policyDigest).repositoryPath, identity.path);
+  assert.throws(() => resolveBaselinePath(policyPath, '0'.repeat(64)), /policy integrity check failed/);
+});
+
+test('baseline writer updates only the bound repository branch and path', async () => {
+  const headSha = 'b'.repeat(40), baseSha = 'a'.repeat(40);
+  const before = JSON.stringify({ size: { 'src/big.ts': 520 } }, null, 2) + '\n';
+  const after = JSON.stringify({ size: { 'src/big.ts': 500 } }, null, 2) + '\n';
+  const identity = { repository: 'JovieInc/Jovie', baseSha, headSha, path: 'config/slop-guard/baseline.json' };
+  const proposal = createProposal({ ...identity, baselinePath: identity.path, content: after });
+  const policyPath = path.resolve(import.meta.dirname, 'policy/JovieInc__Jovie/policy.json');
+  const policyDigest = digest(fs.readFileSync(policyPath, 'utf8'));
+  const replies = [
+    { object: { sha: headSha } },
+    { type: 'file', encoding: 'base64', content: Buffer.from(before).toString('base64') },
+    { type: 'file', encoding: 'base64', content: Buffer.from(before).toString('base64') },
+    { files: [] },
+    { tree: { sha: 'tree-before' } },
+    { sha: 'blob-after' },
+    { sha: 'tree-after' },
+    { sha: 'commit-after' },
+    { object: { sha: headSha } },
+    {},
+  ];
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    const body = replies.shift();
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const result = await writeProposal({
+    proposal,
+    expected: { ...identity, digest: proposal.digest },
+    policyPath,
+    policyDigest,
+    headRef: 'feature/security-fix',
+    apiUrl: 'https://api.github.test',
+    token: 'writer-token',
+    fetchImpl,
+  });
+  assert.deepEqual(result, { changed: true });
+  assert.equal(replies.length, 0);
+  assert.ok(calls.every(({ url }) => url.startsWith('https://api.github.test/repos/JovieInc/Jovie/')));
+  assert.ok(calls.every(({ options }) => options.headers.authorization === 'Bearer writer-token' && options.redirect === 'error'));
+  assert.match(calls[0].url, /\/git\/ref\/heads\/feature\/security-fix$/);
+  assert.match(calls.at(-1).url, /\/git\/refs\/heads\/feature\/security-fix$/);
+  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { sha: 'commit-after', force: false });
+  assert.deepEqual(JSON.parse(calls[7].options.body).parents, [headSha]);
+});
+
+test('baseline writer rejects stale heads and forged proposals before any mutation', async () => {
+  const expected = { repository: 'JovieInc/Jovie', baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40),
+    path: 'config/slop-guard/baseline.json' };
+  const proposal = createProposal({ ...expected, baselinePath: expected.path,
+    content: JSON.stringify({ size: {} }, null, 2) + '\n' });
+  expected.digest = proposal.digest;
+  const policyPath = path.resolve(import.meta.dirname, 'policy/JovieInc__Jovie/policy.json');
+  const policyDigest = digest(fs.readFileSync(policyPath, 'utf8'));
+  const calls = [];
+  const options = { proposal, expected, policyPath, policyDigest, headRef: 'feature/test',
+    apiUrl: 'https://api.github.test', token: 'synthetic-writer',
+    fetchImpl: async (url, init) => {
+      calls.push(init.method);
+      return { ok: true, status: 200, json: async () => ({ object: { sha: 'c'.repeat(40) } }) };
+    } };
+  await assert.rejects(writeProposal(options), /no longer matches/);
+  assert.deepEqual(calls, ['GET']);
+  calls.length = 0;
+  await assert.rejects(writeProposal({ ...options, proposal: { ...proposal, path: 'package.json' } }), /identity mismatch/);
+  await assert.rejects(writeProposal({ ...options, proposal: { ...proposal, content: '{}' } }), /digest mismatch/);
+  assert.deepEqual(calls, []);
+});
 
 test('size: new oversized fails; tests, schema and env files get their own caps', () => {
   const d = repo({ 'src/big.ts': lines(501), 'src/ok.ts': lines(10), 'src/a.test.ts': lines(900), 'src/db/schema.ts': lines(2500), 'src/env.ts': lines(600) });
@@ -129,6 +238,75 @@ if (out) fs.writeFileSync(out + '/jscpd-report.json', '{"duplicates":[]}'); else
     assert.ok(path.resolve(c[i + 1]).startsWith(path.dirname(`${d}-policy`)), `config ${c[i + 1]} is outside the repo`);
     assert.ok(!path.resolve(c[i + 1]).startsWith(d + path.sep));
   }
+});
+
+test('analyzer packages ignore consumer npm configuration', () => {
+  const d = repo({ 'src/a.ts': lines(1), '.npmrc': 'registry=https://registry.attacker.invalid/\n' });
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-cache-'));
+  const saved = Object.fromEntries(['NPM_CONFIG_REGISTRY', 'NPM_CONFIG_USERCONFIG'].map((key) => [key, process.env[key]]));
+  let launch;
+  try {
+    Object.assign(process.env, {
+      NPM_CONFIG_REGISTRY: 'https://registry.attacker.invalid/',
+      NPM_CONFIG_USERCONFIG: path.join(d, '.npmrc'),
+    });
+    launch = createPackageLaunch('knip@6.44.0', 'knip', ['--reporter', 'json'], d, cache);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+  assert.equal(launch.file, path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'npx.cmd' : 'npx'));
+  assert.equal(launch.options.cwd, import.meta.dirname);
+  assert.equal(launch.options.env.NPM_CONFIG_REGISTRY, undefined);
+  assert.equal(launch.options.env.NPM_CONFIG_USERCONFIG, undefined);
+  const option = (name) => launch.args[launch.args.indexOf(name) + 1];
+  assert.equal(option('--registry'), 'https://registry.npmjs.org/');
+  assert.equal(option('--userconfig'), path.join(import.meta.dirname, 'trusted.npmrc'));
+  assert.equal(option('--globalconfig'), path.join(import.meta.dirname, 'trusted-global.npmrc'));
+  assert.equal(option('--cache'), cache);
+  assert.equal(launch.options.env.SLOP_GUARD_NPM_CACHE, cache);
+  assert.ok(launch.args.includes('--ignore-scripts'));
+  assert.equal(option('--package'), 'knip@6.44.0');
+  const separator = launch.args.indexOf('--');
+  assert.deepEqual(launch.args.slice(separator + 1), [process.execPath, PACKAGE_RUNNER, 'knip', d, '--reporter', 'json']);
+  assert.throws(() => createPackageLaunch('knip@latest', 'knip', [], d, cache), /exact version/);
+});
+
+test('npm can load the isolated configuration without a network request', () => {
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-npm-config-'));
+  const launch = createPackageLaunch('knip@6.44.0', 'knip', [], process.cwd(), cache);
+  const args = [...launch.args.slice(0, launch.args.indexOf('--package')), '--version'];
+  const result = spawnSync(launch.file, args, { ...launch.options, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout.trim(), /^\d+\.\d+\.\d+$/);
+});
+
+test('package runner rejects consumer binary shadowing and preserves analyzer cwd', () => {
+  const d = repo({ 'src/a.ts': lines(1) });
+  const consumerBin = path.join(d, 'node_modules', '.bin');
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'slop-cache-'));
+  const cacheBin = path.join(cache, '_npx', 'fixture', 'node_modules', '.bin');
+  fs.mkdirSync(consumerBin, { recursive: true });
+  fs.mkdirSync(cacheBin, { recursive: true });
+  const writeBin = (dir, body) => {
+    const file = path.join(dir, 'knip');
+    fs.writeFileSync(file, `#!/usr/bin/env node\n${body}\n`);
+    fs.chmodSync(file, 0o755);
+  };
+  writeBin(consumerBin, `process.stdout.write('consumer-controlled binary ran');`);
+  writeBin(cacheBin, `process.stdout.write(JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2), initCwd: process.env.INIT_CWD, pwd: process.env.PWD }));`);
+  const r = spawnSync('node', [PACKAGE_RUNNER, 'knip', d, '--reporter', 'json'], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${consumerBin}${path.delimiter}${cacheBin}${path.delimiter}${process.env.PATH}`, SLOP_GUARD_NPM_CACHE: cache },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const observed = JSON.parse(r.stdout);
+  assert.equal(observed.cwd, fs.realpathSync(d));
+  assert.deepEqual(observed.args, ['--reporter', 'json']);
+  assert.equal(observed.initCwd, fs.realpathSync(d));
+  assert.equal(observed.pwd, fs.realpathSync(d));
 });
 
 test('discovery: generated headers skipped; vendor and build dirs scanned; gitignored output skipped', () => {

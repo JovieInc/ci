@@ -14,7 +14,8 @@ From the repository root (Python 3.9+; no network or secrets):
 
 ```sh
 python3 scripts/repository_docs.py
-python3 scripts/repository_docs.py --write
+python3 scripts/repository_docs.py --write \
+  --trusted-revision <known-good-full-commit>
 ```
 
 Use `--write` after reviewing local source changes. Shared-file edits belong in
@@ -23,14 +24,17 @@ revision and SHA-256 update. From the reviewed JovieInc/ci tooling checkout:
 
 ```sh
 python3 scripts/repository_docs.py --root /path/to/this-repo --write \
+  --trusted-revision <known-good-full-consumer-commit> \
   --upstream JovieInc/ci=/path/to/ci \
   --upstream JovieInc/Jovie=/path/to/Jovie
 ```
 
 The default check verifies local copies against declared hashes offline. It does
 not claim that upstream pins are latest. Update-time Git readback verifies the
-exact upstream bytes. Only listed imports and generated output are written;
-README/AGENTS remain local. Review changes in a separate PR per repository.
+exact upstream bytes. Write mode takes its role-specific destination allowlist
+from the known-good revision and requires regular tracked files, rejecting VCS
+metadata and symbolic-link paths. Only those imports and generated output are
+written; README/AGENTS remain local. Review changes in a separate PR per repository.
 Revert the consumer commit to restore its previous pin; siblings remain usable.
 
 CI runs the same deterministic parity tests and coverage as shared tooling, then

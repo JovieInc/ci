@@ -34,14 +34,6 @@
       "**/storybook-static/**"
     ]
   },
-  "knipCommand": [
-    "npx",
-    "--yes",
-    "knip@6.44.0"
-  ],
-  "jscpdCommand": [
-    "npx",
-    "--yes",
-    "jscpd@5.4.2"
-  ]
+  "knipPackage": "knip@6.44.0",
+  "jscpdPackage": "jscpd@5.4.2"
 }
