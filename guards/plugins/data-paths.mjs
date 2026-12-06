@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { gitPaths } from '../size.mjs';
 
 export const name = 'data-paths';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -68,7 +69,8 @@ export function prFilesFromGit(cwd = '.', baseSha = '') {
     files.set(filename, { filename, status: STATUS[code[0]] ?? 'modified', additions: 0, deletions: 0 });
   }
   for (const row of git(['diff', '--no-renames', '--numstat', '-z', ...range]).split('\0').filter(Boolean)) {
-    const [add, del, filename] = row.split('\t');
+    const [add, del, ...path] = row.split('\t');
+    const filename = path.join('\t');
     const f = files.get(filename);
     if (f) { f.additions = add === '-' ? 1 : Number(add); f.deletions = del === '-' ? 1 : Number(del); }
   }
@@ -81,7 +83,7 @@ export async function run({ cwd = '.', update = false } = {}) {
   const fails = [];
   const warnings = [];
   const bpath = join(cwd, '.company-guards/data-paths-baseline.json');
-  const tracked = execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(Boolean);
+  const tracked = gitPaths(['ls-files'], cwd);
   const baseline = existsSync(bpath) ? JSON.parse(readFileSync(bpath, 'utf8')) : null;
   const r = ratchet(tracked, p, baseline);
   if (update) {

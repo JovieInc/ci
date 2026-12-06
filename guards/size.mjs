@@ -10,8 +10,10 @@ export const LIMIT = 500;
 // 1 MiB exec buffer throws ENOBUFS once `git ls-files` passes ~1 MiB, and the
 // default newline output C-quotes non-ASCII paths so they were never measured.
 const GIT_BUFFER = 256 * 1024 * 1024;
-const gitPaths = (args, cwd) =>
-  execFileSync('git', [...args, '-z'], { cwd, encoding: 'utf8', maxBuffer: GIT_BUFFER }).split('\0').filter(Boolean);
+export const gitPaths = (args, cwd) =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+    .decode(execFileSync('git', [...args, '-z'], { cwd, maxBuffer: GIT_BUFFER }))
+    .split('\0').filter(Boolean);
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|py|swift|ex|exs|sh|rb|go|rs)$/;
 const SKIP = /(^|\/)(node_modules|vendor|dist|build|\.next|Pods)\/|\.gen\.|\.generated\.|\.min\.|\.d\.ts$|lock/;
 
