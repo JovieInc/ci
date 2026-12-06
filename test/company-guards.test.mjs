@@ -25,6 +25,24 @@ test('resources: same purpose or alias refused, new purpose ok', () => {
   assert.equal(canCreate(reg, { kind: 'vercel-project', name: 'web', purposeKey: 'x' }).ok, false);
   assert.equal(canCreate(reg, { kind: 'vercel-project', name: 'brand-new', purposeKey: 'brand-new' }).ok, true);
 });
+test('linear-team: canon seeds JOV, LYB, SYM; refuses repo-shaped and disguised names; allows a justified people group', () => {
+  const teams = reg.resources.filter((e) => e.kind === 'linear-team');
+  assert.deepEqual(teams.map((e) => e.name).sort(), ['JOV', 'LYB', 'SYM']);
+  for (const name of ['ci', 'LogYourBody', 'lyb-eng']) {
+    const result = canCreate(reg, { kind: 'linear-team', name });
+    assert.equal(result.ok, false, name);
+    assert.match(result.reason, /reuse the JOV team/);
+  }
+  const allowed = canCreate(reg, {
+    kind: 'linear-team',
+    name: 'Privacy Engineering',
+    purposeKey: 'linear-team-privacy-engineering',
+    peopleGroupNeed: 'privacy',
+    reasonIssue: 'JOV-13100',
+    enrollDriftGuardrail: 'JOV-13101',
+  });
+  assert.equal(allowed.ok, true, allowed.reason);
+});
 test('size: new over-limit fails, growth fails, shrink ok', () => {
   const big = 'x\n'.repeat(600);
   const cur = measure(['a.ts', 'b.ts', 'c.md'], () => big);
@@ -49,9 +67,31 @@ test('drift: a pin past the newest canon/guard commit is current, not 30 behind'
   assert.equal(evaluate('mid', c, Date.parse('2026-10-21T00:00:00Z'), new Set(['g2'])).ok, true); // within grace
 });
 test('drift scan: flags unregistered, duplicate, orphaned', () => {
-  const f = classify(reg, { 'vercel-project': ['jovie', 'web', 'mystery'], 'github-repo': ['meetjovie/x'] });
+  // Fixture: do not bind this unit test to live resources.json rows (e.g. "web"
+  // was a duplicate, then Tim deleted it). The live registry is still used by
+  // the can-create cases above.
+  const fixture = {
+    nonCanonicalGithubOwners: ['meetjovie'],
+    resources: [
+      { kind: 'vercel-project', name: 'canon-app', status: 'canonical' },
+      { kind: 'vercel-project', name: 'web', status: 'duplicate', proposedAction: 'delete after confirming' },
+      { kind: 'vercel-project', name: 'summer', status: 'missing' },
+    ],
+  };
+  const f = classify(fixture, { 'vercel-project': ['canon-app', 'web', 'mystery'], 'github-repo': ['meetjovie/x'] });
   const types = f.map((x) => `${x.name}:${x.type}`);
   assert.ok(types.includes('web:duplicate') && types.includes('mystery:unregistered') && types.includes('summer:orphaned') && types.includes('meetjovie/x:unregistered'));
+});
+
+test('drift scan: a deleted registry row that reappears live is flagged', () => {
+  const fixture = {
+    resources: [
+      { kind: 'vercel-project', name: 'web', status: 'deleted', duplicateOf: 'vercel-project:canon-app', proposedAction: 'already deleted' },
+    ],
+  };
+  const f = classify(fixture, { 'vercel-project': ['web'] });
+  assert.equal(f[0].type, 'deleted');
+  assert.equal(f[0].name, 'web');
 });
 
 test('drift scan: unseen GitHub repositories are unknown, not orphaned', () => {
@@ -93,13 +133,37 @@ for (const target of [null, 'AGENTS.md', 'missing.md', 'CLAUDE.md']) {
     if (!valid) assert.match(result.stderr, /CLAUDE.md must be a symlink to AGENTS.md/);
   });
 }
-import { validate as validateTooling, diff as diffTooling } from '../scripts/tooling-drift.mjs';
+import { validate as validateTooling, diff as diffTooling, versionReport } from '../scripts/tooling-drift.mjs';
 const tooling = JSON.parse(readFileSync(new URL('../canon/tooling.json', import.meta.url)));
 test('tooling: registry valid; drift flags unregistered and missing', () => {
   assert.deepEqual(validateTooling(tooling), []);
   const e = tooling.entries.find((x) => x.kind === 'mcp' && x.status === 'active');
   assert.deepEqual(diffTooling(tooling, { mcp: ['brand-new'] }).unregistered, ['mcp:brand-new']);
   assert.ok(diffTooling(tooling, { mcp: [] }).missing.includes(e.id));
+});
+
+test('tooling: ordinary tooling drift requires post-cooldown runtime evidence and classifies tier', () => {
+  const policy = JSON.parse(readFileSync(new URL('../canon/update-policy.json', import.meta.url)));
+  const id = 'cli:gh';
+  const registry = { entries: tooling.entries.filter(entry => entry.id === id) };
+  const latest = { version: '0.48.0', releasedDate: '2026-11-10', security: false };
+  const upstream = { [id]: latest };
+  const now = new Date('2026-11-20T12:00:00Z');
+  const readback = (version, observedDate) => ({ [id]: { version, observedDate } });
+  const report = (observations, releases = upstream, at = now) =>
+    versionReport(registry, observations, releases, policy, at)[0];
+  assert.equal(report({}).status, 'unverified-readback');
+  assert.equal(report({}).observedVersion, null);
+  assert.equal(report({}).declaredVersion, registry.entries[0].runtime.declaredVersion);
+  assert.equal(report(readback('0.47.7', '2026-11-20'), {}).status, 'unverified-upstream');
+  assert.equal(report(readback('0.47.7', '2026-11-12'), upstream, new Date('2026-11-12')).status, 'cooldown');
+  assert.equal(report(readback('0.47.7', '2026-11-12')).status, 'readback-before-eligibility');
+  assert.equal(report(readback('0.47.7', '2026-11-20')).status, 'drift');
+  assert.equal(report(readback('0.47.7', '2026-11-20')).tier, 'major');
+  assert.equal(report(readback('0.48.0', '2026-11-20')).status, 'current');
+  assert.equal(report(readback('0.49.0', '2026-11-20')).status, 'ahead-of-source');
+  assert.equal(report(readback('0.47.7', '2026-11-10'), { [id]: { ...latest, security: true } }, new Date('2026-11-10')).status, 'drift');
+  assert.equal(report(readback('0.47.7', '2026-11-31')).status, 'unverified-readback');
 });
 
 import { inventory } from '../scripts/tooling-drift.mjs';

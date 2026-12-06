@@ -1,0 +1,120 @@
+{
+  "schema": "company-automation/v1",
+  "doc": "canon/AUTOMATION.md",
+  "note": "Patterns are case-insensitive JavaScript regex sources. A reserved match wins over an automated one, so 'approve the $15 upgrade before merge' stays reserved. Reserved is only Tim's three calls (taste, spend beyond what is bought, outbound) plus holds (Tim, 2026-11-29); access, prod data and legal review are automated under the guardrails in AUTOMATION.md.",
+  "reserved": [
+    {
+      "id": "outbound",
+      "blocking": true,
+      "patterns": [
+        "\\b(email|e-mail|text|dm|message|post|tweet|publish|reply to|send|announce)\\b.{0,50}\\b(customers?|artists?|users?|investors?|press|public|pilots?|fans?|labels?|partners?|people|x\\.com|twitter|linkedin|instagram)\\b",
+        "\\b(outreach|cold email|newsletter|public post|press release)\\b",
+        "\\b(sign|countersign|accept|agree to)\\b.{0,30}\\b(contracts?|terms|nda|agreements?|offers?|term sheet|loi)\\b"
+      ]
+    },
+    {
+      "id": "money",
+      "blocking": true,
+      "patterns": [
+        "\\$\\s?\\d",
+        "\\b(new (paid )?(service|subscription|vendor|plan|seats?|tool)|upgrade (the |our )?([\\w-]+ )?plan|plan (change|upgrade)|raise (the |our )?(cap|limit|budget|quota)|top[ -]?up|overage|buy|purchase|subscribe to|move money|wire|transfer funds|pay (the|an?|this) (invoice|bill|vendor))\\b"
+      ]
+    },
+    {
+      "id": "holds",
+      "blocking": true,
+      "patterns": [
+        "\\bon hold\\b"
+      ]
+    },
+    {
+      "id": "taste",
+      "blocking": false,
+      "patterns": [
+        "\\b(taste|pricing|packaging|positioning|logo|paid tier|design (call|choice|direction)|which (design|color|colour|font|copy|headline|layout|image|version|logo)|headline|hero (copy|image)|brand|tone of voice)\\b",
+        "\\b(design|page|screen|ui|layout|homepage|hero|card|logo|icon|animation|copy) looks? (good|right|better|off)\\b"
+      ]
+    }
+  ],
+  "automated": [
+    {
+      "id": "pr-review",
+      "patterns": [
+        "\\b(review|look over|look at|check|approve|sign off on)\\b.{0,40}\\b(prs?|pull requests?|diffs?|the code|branch|changes|commits?)\\b"
+      ]
+    },
+    {
+      "id": "pr-merge",
+      "patterns": [
+        "\\b(ok|okay|good|safe|fine|alright|cleared)\\b.{0,20}\\bto (merge|land|ship)\\b",
+        "\\b(should|can|may|shall|do you want) (i|we|me to)\\b.{0,25}\\b(merge|land)\\b",
+        "\\bmerge (it|this|them|the pr)\\?",
+        "\\bwant me to (merge|land)\\b"
+      ]
+    },
+    {
+      "id": "pr-ready",
+      "patterns": [
+        "\\bmark\\b.{0,40}\\b(ready|done|complete|resolved)\\b",
+        "\\bready for review\\b.{0,20}\\?"
+      ]
+    },
+    {
+      "id": "correctness-call",
+      "patterns": [
+        "\\b(is|does) (this|the|my) (fix|approach|change|patch|solution|implementation)\\b.{0,30}\\b(correct|right|ok|okay|good|look right)\\b",
+        "\\bwhich (fix|approach|implementation|library|option|architecture|pattern|provider|client|service|model|setup|tool|tooling|framework|runner) should (i|we)\\b",
+        "\\b(ok|okay|safe) to (ship|deploy) (the|this) fix\\b",
+        "\\bshould (i|we) (ship|deploy) (the|this) fix\\b",
+        "^(?=.*\\b(tool|tooling|framework|runner|linter|lint|formatter|compiler|bundler|eslint|prettier|oxlint|biome|browser|playwright|puppeteer|selenium|cron|sandbox|oauth|auth|client|api|key|token|secret|service|server|database|db|schema|table|index|cache|queue|worker|bucket|library|sdk|provider|model|endpoint|repo|branch|workflow|job|runner|instance|cluster|project|environment|env|deployment|webhook|domain|dns)s?\\b)(?=.*\\b(separate|dedicated|shared|reuse[ds]?|reusing|existing|same|single|new|self[- ]?host(ed)?|managed|hosted|frontier|classic|keep|switch|standard)\\b[^?]{0,40}\\b(or|vs\\.?|versus)\\b)",
+        "\\bwhat would a frontier lab do\\b"
+      ]
+    },
+    {
+      "id": "feature-flag",
+      "patterns": [
+        "\\b(feature[ -]?flags?|behind a flag|flag (it|this) off|kill switch for (this|launch))\\b"
+      ]
+    },
+    {
+      "id": "ci-and-tooling",
+      "patterns": [
+        "\\b(re-?run|retry|restart)\\b.{0,25}\\b(ci|checks?|tests?|workflows?|jobs?|builds?|deploys?)\\b",
+        "\\b(set|add|update)\\b.{0,30}\\b(env(ironment)? vars?|vercel env|config value)\\b"
+      ]
+    },
+    {
+      "id": "routine-writes",
+      "patterns": [
+        "\\b(close|label|relabel|move|assign|triage|dedupe)\\b.{0,30}\\b(issues?|tickets?|linear|backlog)\\b"
+      ]
+    },
+    {
+      "id": "existing-spend",
+      "patterns": [
+        "\\b(prepaid|already (paid|purchased|bought)|existing (subs?|subscriptions?|plans?|credits?|tokens?)|within (our|the) (plan|limit|quota|budget|credits))\\b"
+      ]
+    },
+    {
+      "id": "access-and-secrets",
+      "patterns": [
+        "\\b(api[ -]?keys?|secrets?|tokens?|credentials?|passwords?|private key|oauth (app|client)|rotate)\\b",
+        "\\b(grant|give|share) (me |us |them )?(access|admin)\\b",
+        "\\bnew (login|account)\\b",
+        "\\b(2fa|two[- ]factor|mfa|passkeys?|sso|single sign[- ]on|admin role|permissions?|recovery (email|phone))\\b"
+      ]
+    },
+    {
+      "id": "prod-data-with-backup",
+      "patterns": [
+        "\\b(delete|drop|truncate|wipe|purge|archive|bulk (update|overwrite))\\b.{0,50}\\b(prod|production|database|db|tables?|accounts?|users?|rows?|records?|projects?|repos?|resources?)\\b"
+      ]
+    },
+    {
+      "id": "legal-review",
+      "patterns": [
+        "\\b(legal|lawyer|compliance|terms of service|privacy policy|nda|contract)\\b"
+      ]
+    }
+  ]
+}

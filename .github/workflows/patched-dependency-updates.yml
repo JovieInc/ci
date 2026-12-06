@@ -1,0 +1,184 @@
+name: Qualify patched dependency updates
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Consumer directory containing the pinned pnpm manifest and lockfile.
+        type: string
+        default: .
+      candidate-package:
+        description: Exact installed package from the existing release event. Empty scans the lock scope.
+        type: string
+        default: ''
+      companion-overrides:
+        description: JSON map from patched package to already-coupled exact overrides.
+        type: string
+        default: '{}'
+      verification-script:
+        description: Optional checked-in consumer regression script relative to the lockfile.
+        type: string
+        default: ''
+      refresh-documentation:
+        description: Regenerate the consumer's existing repository documentation projection.
+        type: boolean
+        default: false
+    outputs:
+      candidates:
+        description: Stable eligible releases discovered on this consumer base.
+        value: ${{ jobs.discover.outputs.candidates }}
+      artifact-prefix:
+        description: Prefix of qualified artifacts in this caller run and attempt.
+        value: ${{ jobs.discover.outputs.artifact-prefix }}
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      candidates: ${{ steps.discover.outputs.candidates }}
+      blocked: ${{ steps.discover.outputs.blocked }}
+      ci-sha: ${{ steps.context.outputs.ci_sha }}
+      artifact-prefix: ${{ steps.context.outputs.prefix }}
+    steps:
+      - name: Bind the existing caller to its default-branch source
+        id: context
+        env:
+          WORKFLOW_JOB: ${{ toJSON(job) }}
+          PACKAGE_FILTER: ${{ inputs.candidate-package }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PROJECT_DIR: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in push|schedule|workflow_dispatch|repository_dispatch) ;; *) exit 1 ;; esac
+          test "$GITHUB_REF" = "refs/heads/$DEFAULT_BRANCH"
+          # Bind shared scripts to this called workflow's GitHub-reported identity.
+          ci_sha="$(jq -er 'select(.workflow_repository == "JovieInc/ci" and .workflow_file_path == ".github/workflows/patched-dependency-updates.yml") | .workflow_sha | strings | select(test("^[0-9a-f]{40}$"))' <<<"$WORKFLOW_JOB")"
+          echo "ci_sha=$ci_sha" >> "$GITHUB_OUTPUT"
+          scope="$(printf '%s\n%s' "$PROJECT_DIR" "$PACKAGE_FILTER" | sha256sum | cut -c1-16)"
+          echo "prefix=patched-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$scope" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JovieInc/ci
+          ref: ${{ steps.context.outputs.ci_sha }}
+          path: .company-ci
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - id: discover
+        env:
+          PROJECT_DIR: ${{ inputs.working-directory }}
+          PACKAGE_FILTER: ${{ inputs.candidate-package }}
+        run: node .company-ci/scripts/patch-qualification.mjs discover
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.context.outputs.prefix }}-discovery
+          path: ${{ runner.temp }}/patch-discovery.json
+          if-no-files-found: error
+          retention-days: 7
+  qualify:
+    needs: discover
+    if: needs.discover.outputs.candidates != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        candidate: ${{ fromJSON(needs.discover.outputs.candidates) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JovieInc/ci
+          ref: ${{ needs.discover.outputs.ci-sha }}
+          path: .company-ci
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: consumer/${{ inputs.working-directory }}/package.json
+          run_install: false
+      - id: materialize
+        name: Reapply patch, qualify frozen install, verify and bundle allowed files
+        env:
+          PROJECT_DIR: ${{ inputs.working-directory }}
+          PACKAGE: ${{ matrix.candidate.name }}
+          FROM: ${{ matrix.candidate.from }}
+          TO: ${{ matrix.candidate.to }}
+          INTEGRITY: ${{ matrix.candidate.integrity }}
+          PATCH_COMPANION_OVERRIDES: ${{ inputs.companion-overrides }}
+          REFRESH_DOCS: ${{ inputs.refresh-documentation }}
+          VERIFY_SCRIPT: ${{ inputs.verification-script }}
+        run: node .company-ci/scripts/patch-qualification.mjs qualify
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.discover.outputs.artifact-prefix }}-qualified-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/qualified-patch
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record a bounded repair receipt for the existing caller
+        if: failure()
+        env:
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.sha }}
+          PROJECT_DIR: ${{ inputs.working-directory }}
+          PACKAGE: ${{ matrix.candidate.name }}
+          FROM: ${{ matrix.candidate.from }}
+          TO: ${{ matrix.candidate.to }}
+          INTEGRITY: ${{ matrix.candidate.integrity }}
+          MATERIALIZE: ${{ steps.materialize.outcome }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const e = process.env;
+          let reason = { success: 'artifact-upload', skipped: 'setup' }[e.MATERIALIZE] ?? 'qualification';
+          try {
+            const q = JSON.parse(readFileSync(join(e.RUNNER_TEMP, 'patched-dependency-result.json')));
+            if (q.name === e.PACKAGE && q.to === e.TO && q.integrity === e.INTEGRITY && q.frozenInstall === false && q.failure)
+              reason = 'patch-conflict';
+          } catch (error) { if (error.code !== 'ENOENT') reason = 'invalid-qualifier-receipt'; }
+          const record = { schema: 'patched-qualification/v1', stage: 'blocked', reason, repo: e.REPO, base: e.BASE,
+            directory: e.PROJECT_DIR, name: e.PACKAGE, from: e.FROM, to: e.TO, integrity: e.INTEGRITY,
+            runId: e.GITHUB_RUN_ID, attempt: e.GITHUB_RUN_ATTEMPT };
+          writeFileSync(join(e.RUNNER_TEMP, 'patch-blocked.json'), JSON.stringify(record, null, 2) + '\n');
+          JS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ needs.discover.outputs.artifact-prefix }}-blocked-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/patch-blocked.json
+          if-no-files-found: error
+          retention-days: 7
+  result:
+    needs: [discover, qualify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Account for blocked discovery and failed qualification
+        env:
+          DISCOVERY: ${{ needs.discover.result }}
+          BLOCKED: ${{ needs.discover.outputs.blocked }}
+          CANDIDATES: ${{ needs.discover.outputs.candidates }}
+          QUALIFIED: ${{ needs.qualify.result }}
+        run: |
+          set -euo pipefail
+          test "$DISCOVERY" = success && test "$BLOCKED" = 0 || exit 1
+          if [ "$CANDIDATES" = '[]' ]; then test "$QUALIFIED" = skipped; else test "$QUALIFIED" = success; fi

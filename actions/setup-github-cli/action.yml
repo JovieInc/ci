@@ -1,0 +1,11 @@
+name: Setup GitHub CLI
+description: Install the verified company GitHub CLI into the runner tool directory
+runs:
+  using: composite
+  steps:
+    - name: Install pinned GitHub CLI
+      shell: bash
+      run: |
+        destination="$RUNNER_TEMP/jovie-github-cli/bin"
+        bash "$GITHUB_ACTION_PATH/install.sh" "$destination"
+        printf '%s\n' "$destination" >> "$GITHUB_PATH"
