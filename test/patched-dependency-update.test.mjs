@@ -4,19 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
+import { boundedJson, expandArchive, inspectTar, saveArchive } from '../scripts/package-archive.mjs';
 import {
   assessRelease,
-  boundedJson,
   checkLock,
   checkBaseLock,
   companionNames,
   discover,
-  expandArchive,
-  inspectTar,
   movePolicy,
   patchedPackages,
-  pinImporters,
-  saveArchive
+  pinImporters
 } from '../scripts/patched-dependency-update.mjs';
 
 const sri = 'sha512-' + 'A'.repeat(86) + '==';
