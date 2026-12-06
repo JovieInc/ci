@@ -8,8 +8,8 @@
 // and only new ones fail. Shadow: a repo with no registry gets notices, not
 // fails, until it adds one. Canon: gbrain
 // decisions/company/privacy-tracking-compliance-guidelines-2026-10-31.
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gitPaths } from '../size.mjs';
 
@@ -70,8 +70,13 @@ export function invalidEntries(registry) {
     .map((v) => `${REGISTRY}: vendor "${v.id ?? '?'}" needs id, category, hosts and rationale`);
 }
 
-function readCoveredFile(path) {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+function readCoveredFile(root, path) {
+  const resolved = realpathSync(join(root, path));
+  const target = relative(root, resolved);
+  if (isAbsolute(target) || target === '..' || target.startsWith(`..${sep}`)) {
+    throw new Error('tracked source resolves outside the checkout');
+  }
+  const fd = openSync(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > MAX_SOURCE_BYTES) {
@@ -90,12 +95,13 @@ export async function run({ cwd = '.', baselineDir = '.company-guards', update =
   const sigs = compileCatalog(catalog);
   const claims = [...new Set([...catalog.banned_claims, ...(registry?.banned_claims ?? [])])];
   const files = gitPaths(['ls-files'], cwd).filter((f) => !SKIP.test(f));
+  const root = realpathSync(cwd);
   const findings = [];
   const unreadable = [];
   for (const f of files) {
     if (!CODE.test(f) && !f.endsWith('package.json') && !(COPY.test(f) && COPY_PATH.test(f))) continue;
     let text;
-    try { text = readCoveredFile(join(cwd, f)); }
+    try { text = readCoveredFile(root, f); }
     catch (error) { unreadable.push(`${JSON.stringify(f)}: tracker scan incomplete (${error.code ?? error.message})`); continue; }
     findings.push(...scanFile(f, text, sigs, registry, claims));
   }

@@ -43,11 +43,19 @@ export function pinsIn(text, p) {
   return at.size;
 }
 
+function readSource(cwd, file) {
+  try {
+    return readFileSync(join(cwd, file), 'utf8');
+  } catch (error) {
+    throw new Error(`model-pin: unable to scan tracked source ${JSON.stringify(file)} (${error.code}); check out the complete source tree`, { cause: error });
+  }
+}
+
 export function scan(cwd, files, p, maps = []) {
   const counts = {};
   for (const file of files) {
     if (!scannable(file, p, maps)) continue;
-    const text = readFileSync(join(cwd, file), 'utf8');
+    const text = readSource(cwd, file);
     const n = pinsIn(text, p);
     if (n) counts[file] = n;
   }
@@ -79,7 +87,7 @@ export function retiredUses(cwd, files, p, maps, retired) {
   const fails = [];
   for (const file of files) {
     if (!scannable(file, p, maps)) continue;
-    const text = readFileSync(join(cwd, file), 'utf8');
+    const text = readSource(cwd, file);
     for (const [id, re] of res) {
       if (re.test(text)) {
         const on = retired.get(id);
