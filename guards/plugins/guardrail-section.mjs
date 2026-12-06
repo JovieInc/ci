@@ -61,8 +61,8 @@ export function parseGuardrail(rawBody) {
     if (m) {
       last = m[1].toLowerCase();
       fields[last] = m[2];
-    } else if (last && /^\s{2,}\S/.test(line)) {
-      fields[last] += ` ${line.trim()}`; // indented continuation line
+    } else if (last && (/^\s{2,}\S/.test(line) || (last === 'simulation' && line.trim()))) {
+      fields[last] += ` ${line.trim()}`; // indented continuation, or any line under Simulation (flush-left bullets)
     } else if (!line.trim()) {
       last = last === 'simulation' ? last : null;
     }

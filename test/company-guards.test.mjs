@@ -344,6 +344,12 @@ test('guardrail-section: template comments are placeholders; a ## Simulation sec
   assert.deepEqual(grEvaluate(split.replace('## Simulation', '- Simulation: see below\n\n## Simulation'), grReal), [], 'field pointing at the section');
   assert.equal(parseGuardrail('## Summary\n'), null);
 });
+test('guardrail-section: flush-left bullets under Simulation count as its content', () => {
+  const flush = GR_FULL.replace(/- Simulation:[\s\S]*$/, '- Simulation:\n- Trivial: typo PR via Existing.\n- High-volume: 40 PRs/hr.\n- Gaming agent: N/A everywhere fails.\n- Worst case: one false positive, warning only.');
+  assert.deepEqual(grEvaluate(flush, grReal), []);
+  // Negative control: the same bullets without the scenarios still fail.
+  assert.equal(grEvaluate(flush.replace('- Worst case: one false positive, warning only.', ''), grReal).length, 1);
+});
 test('guardrail-section: review findings need Encoded in', () => {
   assert.equal(grEvaluate(`Resolves 2 review findings.\n\n${GR_FULL}`, grReal).length, 1);
   assert.deepEqual(grEvaluate(`Checks Encoded in when the PR resolves review findings.\n\n${GR_FULL}`, grReal), [], 'prose mention is not a claim');
