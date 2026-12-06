@@ -8,10 +8,10 @@
 // and only new ones fail. Shadow: a repo with no registry gets notices, not
 // fails, until it adds one. Canon: gbrain
 // decisions/company/privacy-tracking-compliance-guidelines-2026-10-31.
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitPaths } from '../size.mjs';
 
 export const name = 'tracker-registry';
 export const REGISTRY = 'canon/privacy/tracker-registry.json';
@@ -20,6 +20,7 @@ const CATALOG = join(HERE, '..', '..', 'canon', 'trackers.json');
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|html|vue|svelte|swift|kt)$/;
 const COPY = /\.(md|mdx|tsx|ts|html|json)$/;
 const COPY_PATH = /(legal|privacy|cookie|terms|marketing|landing|content|copy|messages)/i;
+const MAX_SOURCE_BYTES = 2_000_000;
 const SKIP = /(^|\/)(node_modules|vendor|dist|build|\.next|Pods|fixtures?|__fixtures__|__mocks__)\/|\.(test|spec|stories)\.|\.min\.|(^|\/)([^\/]+\.lock(?:\.json)?|(?:package|npm-shrinkwrap|pnpm)-lock\.(?:json|yaml)|yarn\.lock|bun\.lockb?)$|(^|\/)canon\/(privacy\/tracker-registry|trackers)\.json$|(^|\/)\.company-guards\//;
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -69,23 +70,38 @@ export function invalidEntries(registry) {
     .map((v) => `${REGISTRY}: vendor "${v.id ?? '?'}" needs id, category, hosts and rationale`);
 }
 
+function readCoveredFile(path) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_SOURCE_BYTES) {
+      throw new Error(`tracked source must be a regular file of at most ${MAX_SOURCE_BYTES} bytes`);
+    }
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export async function run({ cwd = '.', baselineDir = '.company-guards', update = false } = {}) {
   const catalog = JSON.parse(readFileSync(CATALOG, 'utf8'));
   const regPath = join(cwd, REGISTRY);
   const registry = existsSync(regPath) ? JSON.parse(readFileSync(regPath, 'utf8')) : null;
   const sigs = compileCatalog(catalog);
   const claims = [...new Set([...catalog.banned_claims, ...(registry?.banned_claims ?? [])])];
-  const files = execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter((f) => f && !SKIP.test(f));
+  const files = gitPaths(['ls-files'], cwd).filter((f) => !SKIP.test(f));
   const findings = [];
+  const unreadable = [];
   for (const f of files) {
-    if (!CODE.test(f) && !COPY.test(f)) continue;
+    if (!CODE.test(f) && !f.endsWith('package.json') && !(COPY.test(f) && COPY_PATH.test(f))) continue;
     let text;
-    try { text = readFileSync(join(cwd, f), 'utf8'); } catch { continue; }
-    if (text.length > 2_000_000) continue;
+    try { text = readCoveredFile(join(cwd, f)); }
+    catch (error) { unreadable.push(`${JSON.stringify(f)}: tracker scan incomplete (${error.code ?? error.message})`); continue; }
     findings.push(...scanFile(f, text, sigs, registry, claims));
   }
   const basePath = join(cwd, baselineDir, `${name}-baseline.json`);
   if (update) {
+    if (unreadable.length) return { fails: unreadable, count: findings.length };
     mkdirSync(join(cwd, baselineDir), { recursive: true });
     writeFileSync(basePath, `${JSON.stringify([...new Set(findings.map((x) => x.key))].sort(), null, 2)}\n`);
     return { fails: [], count: findings.length };
@@ -93,10 +109,10 @@ export async function run({ cwd = '.', baselineDir = '.company-guards', update =
   const baseline = new Set(existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : []);
   const fresh = findings.filter((x) => !baseline.has(x.key)).map((x) => x.message);
   if (!registry) {
-    for (const m of fresh) console.log(`::notice::${name} (shadow, no ${REGISTRY}): ${m}`);
+    for (const m of [...unreadable, ...fresh]) console.log(`::notice::${name} (shadow, no ${REGISTRY}): ${m}`);
     return { fails: [], count: findings.length };
   }
-  return { fails: [...invalidEntries(registry), ...fresh], count: findings.length };
+  return { fails: [...unreadable, ...invalidEntries(registry), ...fresh], count: findings.length };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

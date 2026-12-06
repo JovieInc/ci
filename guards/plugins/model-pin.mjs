@@ -14,10 +14,10 @@
 // Retired ids. A map may list ids a provider has retired under any `retired`
 // key (strings or { id, retiredOn }). A retired id named in any scanned file
 // fails with no allowance: a call to it errors at run time.
-import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { gitPaths } from '../size.mjs';
 
 export const name = 'model-pin';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -47,8 +47,7 @@ export function scan(cwd, files, p, maps = []) {
   const counts = {};
   for (const file of files) {
     if (!scannable(file, p, maps)) continue;
-    let text;
-    try { text = readFileSync(join(cwd, file), 'utf8'); } catch { continue; }
+    const text = readFileSync(join(cwd, file), 'utf8');
     const n = pinsIn(text, p);
     if (n) counts[file] = n;
   }
@@ -80,8 +79,7 @@ export function retiredUses(cwd, files, p, maps, retired) {
   const fails = [];
   for (const file of files) {
     if (!scannable(file, p, maps)) continue;
-    let text;
-    try { text = readFileSync(join(cwd, file), 'utf8'); } catch { continue; }
+    const text = readFileSync(join(cwd, file), 'utf8');
     for (const [id, re] of res) {
       if (re.test(text)) {
         const on = retired.get(id);
@@ -118,7 +116,7 @@ export async function run({ cwd = '.', update = false } = {}) {
   const bpath = join(cwd, BASELINE);
   const baseline = existsSync(bpath) ? JSON.parse(readFileSync(bpath, 'utf8')) : null;
   const maps = baseline?.maps ?? [];
-  const tracked = execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(Boolean);
+  const tracked = gitPaths(['ls-files'], cwd);
   const counts = scan(cwd, tracked, p, maps);
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const retiredFails = retiredUses(cwd, tracked, p, maps, mapRetired(cwd, maps));

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { extractMentions, checkMentions, recordMentions } from '../guards/mention.mjs';
 import { canCreate } from '../guards/resources.mjs';
 import { measure, compare } from '../guards/size.mjs';
-import { evaluate } from '../guards/drift.mjs';
+import { evaluate, verifyPin } from '../guards/drift.mjs';
 import { classify } from '../scripts/resource-drift.mjs';
 
 const al = JSON.parse(readFileSync(new URL('../canon/mention-allowlist.json', import.meta.url)));
@@ -65,6 +65,22 @@ test('drift: a pin past the newest canon/guard commit is current, not 30 behind'
   assert.equal(evaluate('head', c, now, new Set()).ok, true); // pin is main's HEAD: nothing ahead of it
   assert.equal(evaluate('mid', c, now, new Set(['g2', 'x'])).ok, false); // g2 is still unpulled and stale
   assert.equal(evaluate('mid', c, Date.parse('2026-10-21T00:00:00Z'), new Set(['g2'])).ok, true); // within grace
+});
+
+test('drift requires complete evidence before marking a pin current', async () => {
+  const pin = 'a'.repeat(40);
+  const next = 'b'.repeat(40);
+  const compare = { status: 'ahead', ahead_by: 1, commits: [{ sha: next }] };
+  await assert.rejects(verifyPin(pin, async (path) => path === 'commits/main' ? { sha: next } : { ...compare, commits: [] }), /complete comparison/);
+  await assert.rejects(verifyPin(pin, async (path) => {
+    if (path === 'commits/main') return { sha: next };
+    if (path.startsWith('compare/')) return compare;
+    throw new Error('GitHub evidence unavailable');
+  }), /evidence unavailable/);
+  assert.deepEqual(await verifyPin(pin, async (path) => {
+    if (path === 'commits/main') return { sha: next };
+    return path.startsWith('compare/') ? compare : [];
+  }), { ok: true });
 });
 test('drift scan: flags unregistered, duplicate, orphaned', () => {
   // Fixture: do not bind this unit test to live resources.json rows (e.g. "web"

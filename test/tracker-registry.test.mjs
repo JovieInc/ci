@@ -74,6 +74,18 @@ test('run lists a tracked tree larger than the 1 MiB default git buffer', async 
   const dir = 'apps/web/components/'.padEnd(240, 'n');
   const entries = Array.from({ length: 5000 }, (_, i) => `100644 ${blob}\t${dir}/C${i}.tsx`).join('\n') + '\n';
   execFileSync('git', ['update-index', '--index-info'], { cwd: d, input: entries });
+  execFileSync('git', ['checkout-index', '--all'], { cwd: d });
   const result = await run({ cwd: d });
   assert.ok(Array.isArray(result.fails));
+});
+
+test('an enforcing scan reports a source file that exceeds its reading budget', async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'tracker-budget-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q'], { cwd });
+  mkdirSync(join(cwd, 'canon/privacy'), { recursive: true });
+  writeFileSync(join(cwd, 'canon/privacy/tracker-registry.json'), '{"vendors":[]}');
+  writeFileSync(join(cwd, 'large.ts'), Buffer.alloc(2_000_001, 32));
+  execFileSync('git', ['add', '.'], { cwd });
+  assert.match((await run({ cwd })).fails.join('\n'), /large\.ts.*scan incomplete/);
 });
