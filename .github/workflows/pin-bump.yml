@@ -52,6 +52,8 @@ jobs:
             # canon/consumers.json "admission" (same mapping as dependabot-auto-merge certification_labels),
             # so an armed auto-merge actually enters the consumer's queue instead of sitting until drift.
             labels="$(node -e 'const a=(require("./canon/consumers.json").admission||{})[process.argv[1]]||{};console.log(["compounding",...(a.labels||[])].join(","))' "$repo")"
+            # A label missing in the consumer would make gh pr create fail under set -e and stop the loop.
+            for l in ${labels//,/ }; do gh label create "$l" -R "JovieInc/$repo" 2>/dev/null || true; done
             method="$(node -e 'const a=(require("./canon/consumers.json").admission||{})[process.argv[1]]||{};console.log(a.mergeMethod||"squash")' "$repo")"
             pr="$(gh pr create -R "JovieInc/$repo" --head "compounding/ci-pin-${SHA:0:8}" --label "$labels" \
               --title "chore(ci): bump company guards pin to ${SHA:0:8}" --body "$(printf 'Automated pin bump from JovieInc/ci@%s. Scaffolds any missing public-app certification stubs (canon/PUBLIC-APP-CERTIFICATION.md).\n\nRefs JOV-13093\n' "$SHA")")"
