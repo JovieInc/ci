@@ -16,7 +16,7 @@ in its own `node_modules` for privacy crawling; importing the kit needs none.
 | `privacy/privacy-check.mjs` | `buildRecord(snapshot, registry, config)`, `toMarkdown`, `RECORD_SCHEMA` |
 | `voice/classify.mjs` | `urgentReasons`, `isFeedbackTurn`, `isAutomatedEmail`, `URGENT_REASONS` |
 | `voice/contract.mjs` | `buildEvent(input, config, {env?})`, `validateEvent(event, config)`, `postToSummer`, `redactText`, `EVENT_SCHEMA` |
-| `receipt.mjs` | `buildReceipt(config, inputs)`, `signReceipt(receipt, {config, key?, cwd?})`, `verifyReceipt(receipt, {key?, config?})`, `publishReceipt`, `receiptChecks`, `receiptDigest`, `canonicalJSON`, `RECEIPT_SCHEMA` |
+| `receipt.mjs` | `buildReceipt(config, inputs)`, `attestEvidence(stage, artifact, bindings)`, `verifyEvidence`, `signReceipt(evidence, bindings)`, `verifyReceipt(receipt, {key?, config?, repository?})`, `publishReceipt(receipt, {repo, sha, runId, ...})`, `receiptChecks`, `receiptDigest`, `canonicalJSON`, `RECEIPT_SCHEMA`, `EVIDENCE_SCHEMA` |
 
 Verifier options take `expect` (regex or predicate) and the app config's
 `verifier.extraFailurePatterns` (regex source strings or `{id, kind, pattern}`
@@ -58,16 +58,23 @@ This API only forwards a pending Tim approval event; it cannot reply to customer
 
 Receipt inputs are `{walk, buyer, privacy, voice?}`. Walk supplies `sha`, `runId`,
 `startedAt`, `finishedAt`, and stages `{id, kind, verdict, tStartMs, tEndMs, evidence}`.
-Buyer supplies `verdicts` (including objections), `calibration: {holdoutsNoPay,
-controlNoPay, positiveCanary}`, and `gate`. Calibration fields are a count and two
-booleans; `gate` is `ready` or a blocking value. Voice supplies `channelsCovered`
-(or use `walk.voice`). The privacy input is the full evidence record.
+Buyer supplies advisory `verdicts` (including `role:'advisory'` and objections),
+`calibration: {holdoutsNoPay, controlNoPay, positiveCanary}`, `gate`, and the
+judge-key-signed deterministic `authorization` returned by `buyerReady`. Model verdict values are
+recorded but never authorize or block certification. Voice supplies
+`channelsCovered` (or use `walk.voice`). The privacy input is the full evidence record.
 
-Assembly produces a blocked unsigned draft. Signing checks every configured
-stage/channel, privacy, calibration, waste and capacity IDs. It reads the app's
-buyer calibration file unless the caller supplies the resolved `config.calibration`.
-Its `positiveCanaries` array determines whether buyer readiness is required.
-Signing requires `CERT_RECEIPT_SIGNING_KEY`; verification rejects tampering.
+Assembly produces a blocked unsigned draft. Trusted walk, privacy and buyer jobs
+separately sign `company.cert-evidence/v1` attestations with Ed25519 keys. Each
+attestation binds its complete artifact digest to the app, repository, source SHA,
+workflow run and resolved config digest. The publish job receives only their public
+keys, verifies all three bindings and reconstructs the receipt instead of signing a
+caller-authored draft. Signing checks every configured stage/channel, privacy,
+deterministic buyer authorization, waste and capacity ID. It reads the app's buyer calibration file unless
+the caller supplies the resolved `config.calibration`; its `positiveCanaries` array
+determines whether buyer readiness is required. Final signing requires
+`CERT_RECEIPT_SIGNING_KEY` and validates buyer authorization with `CERT_JUDGE_SIGNING_KEY`;
+verification rejects tampering. Final receipts use `company.cert-receipt/v2` and reject legacy signatures.
 Publication uses the GitHub deployment/status API with environment `certification`,
 no auto-merge and no required contexts; only a verified certified receipt gets
 success. Repository gates themselves are unchanged.
@@ -77,12 +84,16 @@ success. Repository gates themselves are unchanged.
 ```sh
 node /path/to/kit/certify/cli.mjs privacy --config certification/app.json --out /private/privacy.json --markdown /private/privacy.md
 node /path/to/kit/certify/cli.mjs receipt --config certification/app.json --walk /private/walk.json --buyer /private/buyer.json --privacy /private/privacy.json --out /private/receipt.json
-node /path/to/kit/certify/cli.mjs publish --config certification/app.json --receipt /private/receipt.json --repo owner/repo
+node /path/to/kit/certify/cli.mjs publish --config certification/app.json --walk-evidence /private/walk.attestation.json --privacy-evidence /private/privacy.attestation.json --buyer-evidence /private/buyer.attestation.json --repo owner/repo
 ```
 
-`publish` needs `GITHUB_TOKEN` and the signing key; it is the only receipt command
-that writes to GitHub. This port's tests mock publication and browser sessions;
-no live deployment, customer event or app certification is implied.
+`publish` needs `GITHUB_TOKEN`, `GITHUB_SHA`, `GITHUB_RUN_ID`, the final signing
+key and `CERT_WALK_EVIDENCE_PUBLIC_KEY`, `CERT_PRIVACY_EVIDENCE_PUBLIC_KEY` and
+`CERT_BUYER_EVIDENCE_PUBLIC_KEY`. The matching private keys belong only in their
+respective trusted evidence jobs. Publish is the only receipt command that writes
+to GitHub and does not accept a preassembled receipt. This port's tests mock
+publication and browser sessions; no live deployment, customer event or app
+certification is implied.
 
 The original source-wired outcome tests use frozen error-copy fixtures captured
 from the source ref. Consumer CI can additionally check its evolving local copy.
@@ -121,16 +132,19 @@ credentials into metadata.
 The evidence contract is `steps.json`, `walk.json`, `walk.webm`, `NN.png`, and
 `dom/NN.txt`. `walk.json` binds the app, walk id, surface, subject, build SHA,
 machine timestamps and strict stage checks. Each step also records its stage,
-walk id and machine timestamps. Recording every stage is necessary; the judge
-must separately verify each stage's semantic oracle. Artifacts must contain
+walk id and machine timestamps. Recording every stage is necessary. Each stage
+config supplies a human-readable `oracle` for advisory review and a trusted
+`oraclePattern` that must match its DOM evidence deterministically. Artifacts must contain
 only canary/test data and stay in private directories outside Git.
 
-`judgeWalk({runDir, config})` in `judge/judge.mjs` judges every screenshot and
-mid-window video frame against the stage oracle. It uses the shared
+`judgeWalk({runDir, config})` in `judge/judge.mjs` checks every stage's recorded
+DOM against `oraclePattern` and separately asks the model to review every screenshot
+and mid-window video frame. It uses the shared
 `lib/outcome-verifier.mjs` detector; part A supplies that module. Frame extraction
 requires `ffmpeg` and `ffprobe` on PATH and fails closed when unavailable. An
-empty, failed or missing check never passes. Output schema is
-`company.walk-judgement/v1` with stage and step verdicts `pass|fail|abstain`.
+empty, failed or missing deterministic check never passes. Output schema is
+`company.walk-judgement/v1`; stage and step `verdict` fields come only from
+deterministic controls, while model results are nested under `advisory`.
 The model transport is injectable as `run(args, cwd, timeoutMs)` for tests.
 Production uses `claude -p` with a strong model, empty settings sources, empty
 strict MCP configuration, no session persistence, only the Read tool, and a
@@ -139,7 +153,8 @@ OS filesystem sandbox. Evidence is explicitly untrusted data in the prompt.
 
 `signReceipt`, `verifyReceiptSignature` and `gateDecision` in
 `judge/receipt.mjs` authenticate the whole judgement and bind its SHA, app,
-model, rubric, config and freshness. Set `CERT_JUDGE_SIGNING_KEY` and optionally
+model, rubric, deterministic control version, config and freshness. Old or
+model-only judgements cannot pass the gate. Set `CERT_JUDGE_SIGNING_KEY` and optionally
 `CERT_JUDGE_SIGNING_KEY_ID` through the environment. Unsigned receipts fail the
 gate. Judging and signing do not deploy, publish or invite anyone.
 
@@ -168,16 +183,19 @@ are exported from their corresponding buyer modules. `evaluate` writes private
 hashed receipts and `cost.jsonl` to `~/.local/state/<app>-buyer-eval`. All model
 samples must be valid and coherent for a positive result. Blocker objections
 cap p(pay); repeated objections can produce local proposals via `fixProposals`.
-No provider-specific issue publishing or external messaging is included.
+The `run` and `calibrate` CLI exit codes report operational completion, never a
+model verdict; only `gate` can return authorization success. No provider-specific
+issue publishing or external messaging is included.
 
 The optional cheap screen uses an injectable `screenCall` transport, avoiding a
 dependency on one app's provider client. A screen blocker needs deterministic
 DOM confirmation. Missing screen configuration or a provider outage routes to
 the strong judge. A strong model failure or contamination produces abstention.
 
-`buyerReady` requires signed walk certification allowance on the same app/SHA,
-current calibration, a fresh control `no_pay`, a fresh own-walk strong `pay`
-(median >=0.60, every sample >=0.50, enter >=0.65), and `timYes === true`.
+`buyerReady` requires signed deterministic walk authorization for the exact own
+walk on the same app/SHA, a fresh advisory receipt binding that walk to the
+subject, and `timYes === true`. Model probabilities, verdicts and calibration
+remain available for product diagnostics but are not inputs to authorization.
 Before approval, `machineReady:true` yields `next:'ask-tim'` with `ready:false`.
 The CLI's `--tim-yes` records an explicit human yes; it grants no sending action.
 Receipts expire after three days. Output never sends anything.

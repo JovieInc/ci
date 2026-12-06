@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { requiredStages } from './artifacts.mjs';
-import { RUBRIC_VERSION, runVerdict } from './rubric.mjs';
+import { CONTROL_VERSION, RUBRIC_VERSION, runVerdict } from './rubric.mjs';
 import { STRONG_MODEL } from './model.mjs';
 
 export function canonical(value) {
@@ -38,17 +38,19 @@ export function gateDecision({ receipt, config, sourceSha, now = Date.now(), max
   if (!config.goldenPath?.flows?.[receipt.surface]) reasons.push('unknown-surface');
   if (!sourceSha || !receipt.sourceSha || receipt.sourceSha !== sourceSha) reasons.push('source-sha-mismatch-or-missing');
   if (receipt.rubricVersion !== RUBRIC_VERSION || receipt.model !== model || receipt.configDigest !== digestOf(config)) reasons.push('stale-rubric-model-or-config');
+  if (receipt.controlVersion !== CONTROL_VERSION || receipt.modelAdvisory !== true) reasons.push('deterministic-controls-missing');
   const age = now - Date.parse(receipt.judgedAt);
   if (!Number.isFinite(age) || age < 0 || age > maxAgeDays * 86_400_000) reasons.push('receipt-stale-or-invalid-time');
   try {
     const stages = requiredStages(config, receipt.surface);
     const rows = receipt.stages;
-    if (!Array.isArray(rows) || rows.length !== stages.length ||
+    if (!Array.isArray(rows) || rows.length !== stages.length || rows.some(row => row.controlVersion !== CONTROL_VERSION) ||
         stages.some(stage => rows.filter(row => row.stageId === stage.id).length !== 1) || runVerdict(rows) !== 'pass') reasons.push('stage-checks-not-passed');
-    if (!Array.isArray(receipt.steps) || runVerdict(receipt.steps) !== 'pass' ||
+    if (!Array.isArray(receipt.steps) || receipt.steps.some(row => row.controlVersion !== CONTROL_VERSION) || runVerdict(receipt.steps) !== 'pass' ||
         stages.some(stage => !receipt.steps.some(step => step.stageId === stage.id))) reasons.push('step-checks-not-passed');
   } catch { reasons.push('invalid-stages'); }
   if (receipt.verdict !== 'pass' || !receipt.walkId) reasons.push('judge-not-passed');
   return { allow: reasons.length === 0, reasons, sourceSha: receipt.sourceSha,
-    app: receipt.app, judgedAt: receipt.judgedAt, digest: receipt.digest };
+    app: receipt.app, walkId: receipt.walkId, judgedAt: receipt.judgedAt,
+    controlVersion: receipt.controlVersion, digest: receipt.digest };
 }

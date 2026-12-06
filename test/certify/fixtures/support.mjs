@@ -21,7 +21,9 @@ export function fixture(t, spec = APPS[0], { paths = false } = {}) {
   mkdirSync(join(cwd, 'certification'), { recursive: true });
   const config = {
     schema: 'company.public-app-cert/v1', app: spec.app, stage: 'prelaunch', dataClass: spec === APPS[1] ? 'health' : 'standard',
-    goldenPath: { stages: ['entry', 'signup', 'onboarding', 'first-value', 'paid-conversion'].map(kind => ({ id: kind, kind, oracle: `The canary achieves ${kind} with its own data` })),
+    goldenPath: { stages: ['entry', 'signup', 'onboarding', 'first-value', 'paid-conversion'].map(kind => ({ id: kind, kind,
+      oracle: `The canary achieves ${kind} with its own data`,
+      oraclePattern: 'Personalized result with saved account data and a working next action\\.' })),
       flows: { web: 'certification/flow.mjs' }, baseUrl: 'https://example.test',
       accounts: { policy: 'canary-only', emailPattern: '^canary@.*\\.test$' } },
     paidOutcome: { plan: spec.plan, price: spec.price, currency: 'USD', interval: 'month', trialDays: 14,
@@ -89,11 +91,14 @@ export function strong(p = 0.7) {
 }
 export function gateFixture(config) {
   const base = { schema: RECEIPT_SCHEMA, app: config.app, configDigest: digestOf(config), rubric: RUBRIC_VERSION,
-    at: new Date(NOW).toISOString(), sha: SHA, persona: { id: 'buyer', tier: 'A' }, subject: 'buyer' };
+    decisionRole: 'advisory', at: new Date(NOW).toISOString(), sha: SHA,
+    persona: { id: 'buyer', tier: 'A' }, subject: 'buyer' };
   const holdouts = [1, 2, 3].map(n => ({ ...base, subject: `bad-${n}`, calibrationId: `bad-${n}`, holdout: true, expect: 'no_pay', verdict: 'no_pay', pPay: 0.03 }));
   const positive = { ...base, subject: 'positive', calibrationId: 'positive', holdout: true, expect: 'pay', verdict: 'pay', pPay: 0.7, strong: strong() };
   const control = { ...base, subject: 'control', persona: { id: 'control', tier: 'A', control: true }, verdict: 'no_pay', pPay: 0.01 };
   const own = { ...base, walkSubject: 'buyer', walkId: 'fixture-walk', verdict: 'pay', pPay: 0.7, strong: strong() };
-  return { subject: 'buyer', sha: SHA, now: NOW, config, timYes: true,
-    cert: { allow: true, app: config.app, sourceSha: SHA, judgedAt: base.at }, receipts: [...holdouts, positive, control, own].map(sealReceipt) };
+  return { subject: 'buyer', sha: SHA, now: NOW, config, timYes: true, signingKey: 'fixture-key',
+    cert: { allow: true, app: config.app, sourceSha: SHA, walkId: 'fixture-walk',
+      judgedAt: base.at, digest: 'b'.repeat(64), controlVersion: 'company.deterministic-dom-oracle/v1' },
+    receipts: [...holdouts, positive, control, own].map(sealReceipt) };
 }

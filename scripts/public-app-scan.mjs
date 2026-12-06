@@ -12,6 +12,7 @@
 //    keeps one open issue while any public app lacks a fresh passing receipt.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { RECEIPT_SCHEMA, receiptDigest, verifyReceipt } from '../certify/receipt.mjs';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -46,18 +47,53 @@ export function classify(registry, resources, consumers = { repos: [] }) {
 }
 
 /**
- * Decide receipt freshness for one app from its latest certification deployment.
- * @param {{ app: any, latest: null | { state: string, createdAt: string, description?: string }, maxAgeDays: number, now?: number }} input
+ * Decide receipt authenticity and freshness for one app from its latest certification deployment.
+ * @param {{ app: any, latest: null | { state: string, createdAt: string, description?: string,
+ *   repository: string, ref: string, sha: string, payload: any }, maxAgeDays: number,
+ *   key?: string, now?: number }} input
  */
-export function receiptVerdict({ app, latest, maxAgeDays, now = Date.now() }) {
+export function receiptVerdict({ app, latest, maxAgeDays,
+  key = process.env.CERT_RECEIPT_SIGNING_KEY, now = Date.now() }) {
   if (app.stage !== 'public') return { ok: true, level: 'skip' };
   const grace = app.enforceFrom && Date.parse(app.enforceFrom) > now;
   const level = grace ? 'warn' : 'fail';
   if (!latest) return { ok: false, level, reason: `${app.id}: no certification receipt yet` };
   if (latest.state !== 'success') return { ok: false, level, reason: `${app.id}: latest certification is ${latest.state} (${latest.description ?? 'no detail'})` };
-  const ageDays = (now - Date.parse(latest.createdAt)) / 86_400_000;
-  if (!(ageDays <= maxAgeDays)) return { ok: false, level, reason: `${app.id}: last passing certification is ${ageDays.toFixed(1)} days old (max ${maxAgeDays})` };
+  const payload = latest.payload;
+  const receipt = payload?.receipt;
+  if (!verifyReceipt(receipt, { key, repository: app.repo }) || receipt.verdict !== 'certified') {
+    return { ok: false, level, reason: `${app.id}: latest certification receipt is not authentic and certified` };
+  }
+  const payloadMatches = payload.schema === RECEIPT_SCHEMA && payload.digest === receiptDigest(receipt) &&
+    payload.app === receipt.app && payload.verdict === receipt.verdict && payload.runId === receipt.runId;
+  if (!payloadMatches) return { ok: false, level, reason: `${app.id}: deployment payload does not match its signed receipt` };
+  if (receipt.app !== app.id) return { ok: false, level, reason: `${app.id}: certification receipt is for ${receipt.app}` };
+  if (typeof receipt.runId !== 'string' || !receipt.runId.trim()) {
+    return { ok: false, level, reason: `${app.id}: certification receipt has no run id` };
+  }
+  if (latest.repository?.toLowerCase() !== app.repo?.toLowerCase()) {
+    return { ok: false, level, reason: `${app.id}: certification receipt came from the wrong repository` };
+  }
+  const receiptSha = typeof receipt.sha === 'string' && /^[a-f0-9]{40,64}$/i.test(receipt.sha)
+    ? receipt.sha.toLowerCase() : null;
+  if (!receiptSha || latest.ref?.toLowerCase() !== receiptSha || latest.sha?.toLowerCase() !== receiptSha) {
+    return { ok: false, level, reason: `${app.id}: certification deployment does not match receipt SHA ${receipt.sha}` };
+  }
+  for (const [name, value] of [['receipt', receipt.finishedAt], ['deployment', latest.createdAt]]) {
+    const ageDays = (now - Date.parse(value)) / 86_400_000;
+    if (!Number.isFinite(ageDays) || ageDays < 0) {
+      return { ok: false, level, reason: `${app.id}: certification ${name} time is invalid` };
+    }
+    if (ageDays > maxAgeDays) {
+      return { ok: false, level, reason: `${app.id}: certification ${name} is ${ageDays.toFixed(1)} days old (max ${maxAgeDays})` };
+    }
+  }
   return { ok: true, level: 'ok' };
+}
+
+function deploymentPayload(value) {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return null; }
 }
 
 async function latestReceipt(repo, env, token) {
@@ -69,7 +105,8 @@ async function latestReceipt(repo, env, token) {
   const st = await fetch(`https://api.github.com/repos/${repo}/deployments/${d.id}/statuses?per_page=1`, { headers: h });
   if (!st.ok) throw new Error(`${repo}: statuses ${st.status}`);
   const [s] = await st.json();
-  return s ? { state: s.state, createdAt: s.created_at, description: s.description } : { state: 'pending', createdAt: d.created_at };
+  return { state: s?.state ?? 'pending', createdAt: d.created_at, description: s?.description,
+    repository: repo, ref: d.ref, sha: d.sha, payload: deploymentPayload(d.payload) };
 }
 
 async function main({ receipts = false } = {}) {
@@ -85,7 +122,8 @@ async function main({ receipts = false } = {}) {
       fails.push(`${app.id}: cannot read certification receipts (${err.message})`);
       continue;
     }
-    const v = receiptVerdict({ app, latest, maxAgeDays: registry.maxReceiptAgeDays });
+    const v = receiptVerdict({ app, latest, maxAgeDays: registry.maxReceiptAgeDays,
+      key: process.env.CERT_RECEIPT_SIGNING_KEY });
     if (!v.ok) (v.level === 'warn' ? warns : fails).push(v.reason + (v.level === 'warn' ? ` (enforced from ${app.enforceFrom})` : ''));
   }
   for (const w of warns) console.log(`::warning::${w}`);

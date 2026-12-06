@@ -1,9 +1,14 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, sign as signData, timingSafeEqual, verify as verifyData } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { foldVerdict } from './lib/outcome-verifier.mjs';
+import { verifyReceiptSignature as verifyBuyerAuthorization } from './judge/receipt.mjs';
 
-export const RECEIPT_SCHEMA = 'company.cert-receipt/v1';
+export const RECEIPT_SCHEMA = 'company.cert-receipt/v2';
+export const EVIDENCE_SCHEMA = 'company.cert-evidence/v1';
+const RECEIPT_SIGNATURE_ALGORITHM = 'hmac-sha256-attested-v2';
+const RECEIPT_SIGNATURE_CONTEXT = `${RECEIPT_SCHEMA}:attested:v1\0`;
+const EVIDENCE_STAGES = ['walk', 'privacy', 'buyer'];
 const nonempty = x => typeof x === 'string' && x.trim().length > 0;
 const evidencePresent = x => nonempty(x) || (x && typeof x === 'object' && Object.keys(x).length > 0);
 export function canonicalJSON(value) {
@@ -16,7 +21,56 @@ export function receiptDigest(value) {
   return createHash('sha256').update(canonicalJSON(value)).digest('hex');
 }
 
-export function receiptChecks(receipt, config) {
+function evidenceBody(evidence) {
+  const { signature, ...body } = evidence;
+  return body;
+}
+
+function validProvenance(provenance) {
+  return provenance?.schema === EVIDENCE_SCHEMA &&
+    /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(provenance?.repository ?? '') &&
+    /^[a-f0-9]{64}$/.test(provenance?.configDigest ?? '') &&
+    Array.isArray(provenance?.evidence) && provenance.evidence.length === EVIDENCE_STAGES.length &&
+    EVIDENCE_STAGES.every(stage => {
+      const rows = provenance.evidence.filter(row => row?.stage === stage);
+      return rows.length === 1 && /^[a-f0-9]{64}$/.test(rows[0]?.artifactDigest) &&
+        /^[a-f0-9]{64}$/.test(rows[0]?.attestationDigest) && nonempty(rows[0]?.keyId);
+    });
+}
+
+export function attestEvidence(stage, artifact, { app, repository, sha, runId, configDigest,
+  privateKey, keyId = 'default' } = {}) {
+  if (!EVIDENCE_STAGES.includes(stage) || !artifact || typeof artifact !== 'object' || Array.isArray(artifact)) {
+    throw new Error('Certification evidence stage and artifact required');
+  }
+  if (!nonempty(app) || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository ?? '') ||
+      !/^[a-f0-9]{40,64}$/i.test(sha ?? '') || !nonempty(runId) ||
+      !/^[a-f0-9]{64}$/.test(configDigest ?? '') || !privateKey) {
+    throw new Error('Certification evidence bindings and private key required');
+  }
+  const body = { schema: EVIDENCE_SCHEMA, stage, app, repository, sha, runId, configDigest,
+    artifactDigest: receiptDigest(artifact), artifact: structuredClone(artifact) };
+  return { ...body, signature: { algorithm: 'ed25519', keyId,
+    value: signData(null, Buffer.from(canonicalJSON(body)), privateKey).toString('base64') } };
+}
+
+export function verifyEvidence(evidence, { stage, app, repository, sha, runId, configDigest,
+  publicKey } = {}) {
+  try {
+    if (!evidence || evidence.schema !== EVIDENCE_SCHEMA || evidence.stage !== stage ||
+        evidence.app !== app || evidence.repository !== repository || evidence.sha !== sha ||
+        evidence.runId !== runId || evidence.configDigest !== configDigest ||
+        !evidence.artifact || typeof evidence.artifact !== 'object' || Array.isArray(evidence.artifact) ||
+        evidence.artifactDigest !== receiptDigest(evidence.artifact) ||
+        evidence.signature?.algorithm !== 'ed25519' || !nonempty(evidence.signature.keyId) ||
+        !nonempty(evidence.signature.value) || !publicKey) return false;
+    const signature = Buffer.from(evidence.signature.value, 'base64');
+    if (signature.length !== 64 || signature.toString('base64') !== evidence.signature.value) return false;
+    return verifyData(null, Buffer.from(canonicalJSON(evidenceBody(evidence))), publicKey, signature);
+  } catch { return false; }
+}
+
+export function receiptChecks(receipt, config, { judgeSigningKey = process.env.CERT_JUDGE_SIGNING_KEY } = {}) {
   const checks = [];
   const add = (id, pass) => checks.push({ id, status: pass === true ? 'passed' : 'blocked' });
   add('identity', receipt.schema === RECEIPT_SCHEMA && nonempty(config?.app) && receipt.app === config.app &&
@@ -37,21 +91,27 @@ export function receiptChecks(receipt, config) {
   add('privacy', receipt.privacy?.pass === true && /^[a-f0-9]{64}$/.test(receipt.privacy?.digest));
   const b = receipt.buyer;
   add('buyer-recorded', Array.isArray(b?.verdicts) && b.verdicts.length > 0 &&
-    Array.from(b.verdicts).every(v => ['pay', 'no_pay'].includes(typeof v === 'string' ? v : v?.verdict)));
-  add('holdouts', Number.isInteger(b?.calibration?.holdoutsNoPay) && b.calibration.holdoutsNoPay >= 3);
-  add('off-icp-control', b?.calibration?.controlNoPay === true);
+    Array.from(b.verdicts).every(v => v?.role === 'advisory' &&
+      ['pay', 'no_pay', 'abstain', 'error'].includes(v.verdict)));
   const positiveCanaries = config?.calibration?.positiveCanaries ?? config?.buyer?.positiveCanaries ?? [];
   add('positive-calibration-config', config?.calibration !== null &&
     (config?.calibration === undefined || (typeof config.calibration === 'object' && !Array.isArray(config.calibration))) &&
     Array.isArray(positiveCanaries));
   if (positiveCanaries.length > 0) {
-    add('positive-canary', b?.calibration?.positiveCanary === true);
-    add('buyer-ready', b?.gate === 'ready' && b.verdicts.some(v => (typeof v === 'string' ? v : v?.verdict) === 'pay'));
+    const auth = b?.authorization;
+    add('buyer-ready', b?.gate === 'ready' && verifyBuyerAuthorization(auth, judgeSigningKey) &&
+      auth?.schema === 'company.buyer-authorization/v1' && auth.approved === true &&
+      auth.source === 'deterministic-walk' && auth.app === receipt.app && auth.sourceSha === receipt.sha &&
+      nonempty(auth.walkId) && /^[a-f0-9]{64}$/i.test(auth.certDigest ?? '') &&
+      auth.controlVersion === 'company.deterministic-dom-oracle/v1');
   }
   const channels = config?.customerVoice?.channels ?? [];
   add('voice', channels.length > 0 && channels.every(ch => nonempty(ch.id) && receipt.voice?.channelsCovered?.includes(ch.id)));
   add('waste', nonempty(config?.waste?.appId) && receipt.waste?.appId === config.waste.appId);
   add('capacity', nonempty(config?.capacity?.appId) && receipt.capacity?.appId === config.capacity.appId);
+  const provenance = receipt.provenance;
+  add('provenance', config && validProvenance(provenance) &&
+    provenance.configDigest === receiptDigest(config));
   return checks;
 }
 
@@ -70,7 +130,7 @@ export function buildReceipt(config, { walk = {}, buyer = {}, privacy = {}, voic
       holdoutsNoPay: buyer.calibration?.holdoutsNoPay ?? 0,
       controlNoPay: buyer.calibration?.controlNoPay === true,
       positiveCanary: buyer.calibration?.positiveCanary === true,
-    }, gate: buyer.gate ?? 'blocked' },
+    }, gate: buyer.gate ?? 'blocked', authorization: buyer.authorization ?? null },
     privacy: { digest: receiptDigest(privacy), pass: privacyPass === true },
     voice: { channelsCovered: voice.channelsCovered ?? [] },
     waste: { appId: config.waste?.appId }, capacity: { appId: config.capacity?.appId },
@@ -84,35 +144,66 @@ function unsigned(receipt) {
   const { signature, ...body } = receipt;
   return body;
 }
-export function signReceipt(receipt, { config, cwd = process.cwd(), key = process.env.CERT_RECEIPT_SIGNING_KEY } = {}) {
+function receiptMac(body, key) {
+  return createHmac('sha256', key).update(RECEIPT_SIGNATURE_CONTEXT).update(canonicalJSON(body)).digest();
+}
+export function signReceipt(evidence, { config, repository, sha, runId, publicKeys,
+  cwd = process.cwd(), key = process.env.CERT_RECEIPT_SIGNING_KEY,
+  judgeSigningKey = process.env.CERT_JUDGE_SIGNING_KEY } = {}) {
   if (!nonempty(key)) throw new Error('CERT_RECEIPT_SIGNING_KEY required');
   if (!config) throw new Error('App config required when signing');
   if (!config.calibration && typeof config.buyer?.calibration === 'string') {
     config = { ...config, calibration: JSON.parse(readFileSync(resolve(cwd, config.buyer.calibration), 'utf8')) };
   }
-  const body = structuredClone(unsigned(receipt));
-  body.checks = receiptChecks(body, config);
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository ?? '') ||
+      !/^[a-f0-9]{40,64}$/i.test(sha ?? '') || !nonempty(runId)) {
+    throw new Error('Trusted repository, SHA and run ID required when signing');
+  }
+  const configDigest = receiptDigest(config);
+  const artifacts = {};
+  for (const stage of EVIDENCE_STAGES) {
+    const attestation = evidence?.[stage];
+    if (!verifyEvidence(attestation, { stage, app: config.app, repository, sha, runId,
+      configDigest, publicKey: publicKeys?.[stage] })) {
+      throw new Error(`Valid signed ${stage} evidence required`);
+    }
+    artifacts[stage] = attestation.artifact;
+  }
+  if (artifacts.walk.sha !== sha || (artifacts.walk.runId ?? artifacts.walk.run_id) !== runId) {
+    throw new Error('Signed walk evidence context mismatch');
+  }
+  const body = buildReceipt(config, { ...artifacts, sha, runId });
+  body.provenance = { schema: EVIDENCE_SCHEMA, repository, configDigest,
+    evidence: EVIDENCE_STAGES.map(stage => ({ stage,
+      artifactDigest: evidence[stage].artifactDigest,
+      attestationDigest: receiptDigest(evidence[stage]),
+      keyId: evidence[stage].signature.keyId })) };
+  body.checks = receiptChecks(body, config, { judgeSigningKey });
   body.verdict = foldVerdict(body.checks.map(c => c.status)) === 'passed' ? 'certified' : 'blocked';
-  return { ...body, signature: { algorithm: 'hmac-sha256',
-    value: createHmac('sha256', key).update(canonicalJSON(body)).digest('hex') } };
+  return { ...body, signature: { algorithm: RECEIPT_SIGNATURE_ALGORITHM,
+    value: receiptMac(body, key).toString('hex') } };
 }
-export function verifyReceipt(receipt, { key = process.env.CERT_RECEIPT_SIGNING_KEY, config } = {}) {
-  if (!nonempty(key) || receipt?.signature?.algorithm !== 'hmac-sha256' ||
+export function verifyReceipt(receipt, { key = process.env.CERT_RECEIPT_SIGNING_KEY, config, repository,
+  judgeSigningKey = process.env.CERT_JUDGE_SIGNING_KEY } = {}) {
+  if (!nonempty(key) || receipt?.signature?.algorithm !== RECEIPT_SIGNATURE_ALGORITHM ||
     !/^[a-f0-9]{64}$/.test(receipt.signature.value)) return false;
-  const expected = createHmac('sha256', key).update(canonicalJSON(unsigned(receipt))).digest();
+  const expected = receiptMac(unsigned(receipt), key);
   if (!timingSafeEqual(expected, Buffer.from(receipt.signature.value, 'hex'))) return false;
   if (receipt.schema !== RECEIPT_SCHEMA || !['certified', 'blocked'].includes(receipt.verdict)) return false;
   if (receipt.verdict === 'certified') {
-    const checks = config ? receiptChecks(receipt, config) : receipt.checks;
+    if (!validProvenance(receipt.provenance) ||
+        (repository !== undefined && receipt.provenance.repository !== repository)) return false;
+    const checks = config ? receiptChecks(receipt, config, { judgeSigningKey }) : receipt.checks;
     if (!Array.isArray(checks) || foldVerdict(checks.map(c => c.status)) !== 'passed') return false;
   }
   return true;
 }
 
 export async function publishReceipt(receipt, { repo, token, key = process.env.CERT_RECEIPT_SIGNING_KEY,
-  fetchImpl = globalThis.fetch } = {}) {
+  sha, runId, fetchImpl = globalThis.fetch } = {}) {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo ?? '') || !nonempty(token)) throw new Error('GitHub repo and token required');
-  if (!verifyReceipt(receipt, { key })) throw new Error('Valid signed receipt required');
+  if (receipt?.sha !== sha || receipt?.runId !== runId) throw new Error('Receipt SHA and run ID must match publication context');
+  if (!verifyReceipt(receipt, { key, repository: repo })) throw new Error('Valid signed receipt required');
   const base = `https://api.github.com/repos/${repo}/deployments`;
   async function post(url, body) {
     const res = await fetchImpl(url, { method: 'POST', redirect: 'error',

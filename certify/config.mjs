@@ -54,6 +54,11 @@ export function validateConfig(c, { cwd, registryEntry } = {}) {
     stages.forEach((s, i) => {
       if (!isStr(s?.id)) e.push(`goldenPath.stages[${i}].id: required`);
       if (!isStr(s?.oracle)) e.push(`goldenPath.stages[${i}].oracle: required (the semantic outcome this stage must show, never presence alone)`);
+      if (!isStr(s?.oraclePattern)) e.push(`goldenPath.stages[${i}].oraclePattern: required deterministic DOM oracle`);
+      else {
+        try { new RegExp(s.oraclePattern, 'iu'); }
+        catch { e.push(`goldenPath.stages[${i}].oraclePattern: invalid regular expression`); }
+      }
     });
     if (!isObj(gp.flows) || !Object.keys(gp.flows).length) e.push('goldenPath.flows: map surface -> flow module path');
     if (!isObj(gp.accounts) || gp.accounts.policy !== 'canary-only') e.push('goldenPath.accounts.policy must be "canary-only"');

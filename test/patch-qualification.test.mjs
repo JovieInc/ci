@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { qualify, workdir } from '../scripts/patch-qualification.mjs';
+import { qualify, verifyCandidate, workdir } from '../scripts/patch-qualification.mjs';
 
 function fixture(t, nested, documentation = false) {
   const home = mkdtempSync(join(tmpdir(), 'patch-qualification-'));
@@ -15,11 +15,13 @@ function fixture(t, nested, documentation = false) {
   const output = join(home, 'output');
   mkdirSync(join(dir, 'patches'), { recursive: true });
   const git = (...args) => execFileSync('git', ['-C',root,...args], { encoding: 'utf8' }).trim();
-  git('init','-q'); git('config','user.email','test@example.invalid'); git('config','user.name','fixture');
   const manifest = (v) => JSON.stringify({ dependencies: { example: v }, pnpm: { patchedDependencies: { ['example@'+v]:'patches/example@'+v+'.patch' } } });
   writeFileSync(join(dir,'package.json'),manifest('1.0.0'));
   writeFileSync(join(dir,'pnpm-lock.yaml'),"lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
   writeFileSync(join(dir,'patches/example@1.0.0.patch'),'patch fixture');
+  const verificationMarker = join(home, 'verification-ran');
+  if (!nested) writeFileSync(join(root, 'verify.mjs'),
+    "import { writeFileSync } from 'node:fs';\nwriteFileSync(new URL('../verification-ran', import.meta.url), 'yes');\n");
   if (documentation) {
     const patch = 'apps/example/patches/example@1.0.0.patch';
     const config = { schemaVersion: 1, repository: 'owner/repo', entrypoints: ['README.md'],
@@ -28,15 +30,23 @@ function fixture(t, nested, documentation = false) {
     writeFileSync(join(root, 'README.md'), 'fixture');
     mkdirSync(join(root, 'scripts'));
     writeFileSync(join(root, 'scripts/repository_docs.py'), readFileSync(new URL('../scripts/repository_docs.py', import.meta.url)));
-    execFileSync('python3', ['-I', '-B', join(root, 'scripts/repository_docs.py'), '--root', root, '--write']);
+    mkdirSync(join(root, 'docs'));
+    writeFileSync(join(root, 'docs/source.md'), 'pending projection');
   }
+  git('init','-q'); git('config','user.email','test@example.invalid'); git('config','user.name','fixture');
   git('add','.'); git('commit','-qm','initial');
+  if (documentation) {
+    const trusted = git('rev-parse','HEAD');
+    execFileSync('python3', ['-I', '-B', join(root, 'scripts/repository_docs.py'), '--root', root,
+      '--write', '--trusted-revision', trusted]);
+    git('add','.'); git('commit','-qm','generated documentation');
+  }
   const base = git('rev-parse','HEAD');
   writeFileSync(join(dir,'package.json'),manifest('1.0.1'));
   writeFileSync(join(dir,'pnpm-lock.yaml'),"lockfileVersion: '9.0'\nimporters:\n  .: {}\npackages:\n  example@1.0.1: {}\n");
   renameSync(join(dir,'patches/example@1.0.0.patch'),join(dir,'patches/example@1.0.1.patch'));
   const receipt={ state:'eligible',name:'example',from:'1.0.0',to:'1.0.1',frozenInstall:true,failure:'' };
-  return {root,dir,output,receipt,base,repo:'owner/repo',runId:'101',attempt:'2'};
+  return {root,dir,output,receipt,base,repo:'owner/repo',runId:'101',attempt:'2',verificationMarker};
 }
 
 for (const nested of [false,true]) test('bundles the exact '+(nested?'nested':'root')+' scope and receipt', t => {
@@ -62,6 +72,30 @@ test('rejects escapes and symlinked working directories', t => {
   assert.equal(workdir(f.root,'apps/example'),f.dir);
   symlinkSync(f.dir,join(f.root,'linked'));
   for (const path of ['..', f.dir, 'linked', 'apps/../apps/example']) assert.throws(()=>workdir(f.root,path));
+});
+
+test('runs trusted consumer verification without materializing an artifact', t => {
+  const f = fixture(t, false);
+  verifyCandidate({ ...f, verifyScript: 'verify.mjs' });
+  assert.equal(readFileSync(f.verificationMarker, 'utf8'), 'yes');
+  assert.equal(existsSync(f.output), false);
+});
+test('qualification records prior verification without executing consumer code', t => {
+  const f = fixture(t, false);
+  qualify({ ...f, verifiedScript: 'verify.mjs' });
+  const record = JSON.parse(readFileSync(join(f.output, 'receipt.json')));
+  assert.equal(record.checks.consumerVerificationScript, 'verify.mjs');
+  assert.equal(existsSync(f.verificationMarker), false);
+});
+test('isolates verification and artifact materialization in separate jobs', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/patched-dependency-updates.yml', import.meta.url), 'utf8');
+  const verifyJob = workflow.slice(workflow.indexOf('\n  verify:'), workflow.indexOf('\n  qualify:'));
+  const qualifyJob = workflow.slice(workflow.indexOf('\n  qualify:'), workflow.indexOf('\n  result:'));
+  assert.match(verifyJob, /patch-qualification\.mjs verify/);
+  assert.doesNotMatch(verifyJob, /upload-artifact/);
+  assert.match(qualifyJob, /needs: \[discover, verify\]/);
+  assert.match(qualifyJob, /patch-qualification\.mjs qualify/);
+  assert.doesNotMatch(qualifyJob, /VERIFY_SCRIPT:/);
 });
 
 test('renews only the trusted versioned patch source and proves the regenerated projection', t => {

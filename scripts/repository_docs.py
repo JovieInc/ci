@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -20,6 +21,59 @@ def local(root, name):
     if root.resolve() not in (result.resolve(), *result.resolve().parents):
         raise ValueError("path escapes repository: " + name)
     return result.resolve()
+
+
+def destination(root, name):
+    path = Path(name)
+    result = local(root, name)
+    vcs_metadata = {".git", ".gitmodules", ".gitattributes", ".gitignore", ".mailmap",
+                    ".hg", ".hgignore", ".hgtags", ".svn", ".bzr", ".bzrignore",
+                    ".jj", "_darcs", ".fossil-settings", "cvs"}
+    if any(part.rstrip(" .").casefold() in vcs_metadata for part in path.parts):
+        raise ValueError("destination uses VCS metadata: " + name)
+    current = root.resolve()
+    for part in path.parts:
+        current /= part
+        if current.is_symlink():
+            raise ValueError("destination uses symbolic link: " + name)
+    return result
+
+
+def tracked_destination(root, revision, name):
+    result = destination(root, name)
+    relative = result.relative_to(root.resolve()).as_posix()
+    entry = subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "-z", revision, "--", relative],
+        check=True, capture_output=True,
+    ).stdout.rstrip(b"\0")
+    expected = os.fsencode(relative)
+    if not entry or b"\0" in entry or b"\t" not in entry:
+        raise ValueError("trusted destination is not tracked: " + name)
+    metadata, tracked_name = entry.split(b"\t", 1)
+    fields = metadata.split(b" ", 2)
+    if len(fields) != 3 or fields[0] not in {b"100644", b"100755"} or fields[1] != b"blob" or tracked_name != expected:
+        raise ValueError("trusted destination is not a regular tracked file: " + name)
+    return result
+
+
+def trusted_destinations(root, revision):
+    if not revision or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("writes require a full trusted Git revision")
+    commit = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", revision + "^{commit}"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    if commit != revision:
+        raise ValueError("trusted revision must name a commit directly")
+    trusted = json.loads(subprocess.run(
+        ["git", "-C", str(root), "show", revision + ":repository-docs.json"],
+        check=True, capture_output=True, text=True,
+    ).stdout)
+    if trusted["schemaVersion"] != 1:
+        raise ValueError("invalid trusted documentation registry")
+    output = tracked_destination(root, revision, trusted["output"])
+    imports = {tracked_destination(root, revision, item["destination"]) for item in trusted["imports"]}
+    return output, imports
 
 
 def render(root, config, pending=None):
@@ -50,21 +104,26 @@ def render(root, config, pending=None):
     return ("\n".join(lines) + "\n").encode()
 
 
-def run(root, write=False, upstreams=None):
+def run(root, write=False, upstreams=None, trusted_revision=None):
     root = Path(root).resolve()
     registry = local(root, "repository-docs.json")
     config = json.loads(registry.read_text())
     if config["schemaVersion"] != 1 or not config["sources"] or not config["entrypoints"]:
         raise ValueError("invalid documentation registry")
+    trusted_output, trusted_imports = trusted_destinations(root, trusted_revision) if write else (None, None)
     upstreams = upstreams or {}
     pending, errors, destinations = [], [], set()
     entrypoints = {local(root, entry) for entry in config["entrypoints"]}
-    output = local(root, config["output"])
+    output = destination(root, config["output"])
+    if write and output != trusted_output:
+        raise ValueError("projection destination differs from trusted registry")
     if output in entrypoints or output == registry or output in {local(root, i["path"]) for i in config["sources"]}:
         raise ValueError("projection cannot overwrite a source or entry point")
     # Validate every import before writing anything; never run upstream code.
     for item in config["imports"]:
-        target = local(root, item["destination"])
+        target = destination(root, item["destination"])
+        if write and target not in trusted_imports:
+            raise ValueError("import destination differs from trusted registry")
         if target in destinations or target in entrypoints or target == output or target == registry:
             raise ValueError("duplicate or reserved import destination")
         destinations.add(target)
@@ -99,10 +158,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=".")
     parser.add_argument("--write", action="store_true")
+    parser.add_argument("--trusted-revision", help="known-good full commit controlling write destinations")
     parser.add_argument("--upstream", action="append", default=[], metavar="OWNER/REPO=CHECKOUT")
     args = parser.parse_args()
     try:
-        errors = run(args.root, args.write, dict(item.split("=", 1) for item in args.upstream))
+        errors = run(args.root, args.write, dict(item.split("=", 1) for item in args.upstream), args.trusted_revision)
     except (ValueError, KeyError, TypeError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, "repository-docs: " + str(exc) + "\n")
     for error in errors:

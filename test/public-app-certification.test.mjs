@@ -6,21 +6,36 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateConfig } from '../certify/config.mjs';
+import { receiptDigest } from '../certify/receipt.mjs';
 import { check } from '../guards/plugins/public-app-certification.mjs';
 import { classify, receiptVerdict } from '../scripts/public-app-scan.mjs';
 import { plan } from '../templates/public-app/bootstrap.mjs';
+import { appConfig, receiptInput, signFixtureReceipt } from './certify/fixtures/app.mjs';
 
 const registry = JSON.parse(readFileSync(new URL('../canon/public-apps.json', import.meta.url)));
 const resources = JSON.parse(readFileSync(new URL('../canon/resources.json', import.meta.url)));
 const consumers = JSON.parse(readFileSync(new URL('../canon/consumers.json', import.meta.url)));
 const SHA = 'a'.repeat(40);
 const NOW = Date.parse('2026-11-01T00:00:00Z');
+const RECEIPT_KEY = 'synthetic-public-app-receipt-key';
+
+function certifiedLatest({ startedAt = '2026-10-31T10:00:00Z', finishedAt = '2026-10-31T10:01:00Z',
+  createdAt = '2026-10-31T10:02:00Z' } = {}) {
+  const config = appConfig();
+  const input = receiptInput(config);
+  Object.assign(input.walk, { startedAt, finishedAt });
+  const receipt = signFixtureReceipt(config, input, RECEIPT_KEY);
+  return { state: 'success', createdAt, repository: 'example/app', ref: receipt.sha, sha: receipt.sha,
+    payload: { schema: receipt.schema, digest: receiptDigest(receipt), app: receipt.app,
+      verdict: receipt.verdict, runId: receipt.runId, receipt } };
+}
 
 function filled(app = 'logyourbody') {
   return {
     schema: 'company.public-app-cert/v1', app, stage: 'prelaunch', dataClass: 'health',
     goldenPath: {
-      stages: ['entry', 'signup', 'onboarding', 'first-value', 'paid-conversion'].map((k) => ({ id: k, kind: k, oracle: `canary sees ${k} for itself` })),
+      stages: ['entry', 'signup', 'onboarding', 'first-value', 'paid-conversion'].map((k) => ({ id: k, kind: k,
+        oracle: `canary sees ${k} for itself`, oraclePattern: `canary sees ${k} for itself` })),
       flows: { web: 'certification/flows/web.mjs' },
       accounts: { policy: 'canary-only', source: 'doppler:lyb/prd' },
     },
@@ -43,6 +58,13 @@ function scaffold(repo = 'JovieInc/LogYourBody') {
 
 test('config: a filled config is valid', () => {
   assert.deepEqual(validateConfig(filled()).errors, []);
+});
+
+test('config: deterministic stage oracles are required and must compile', () => {
+  const missing = filled(); delete missing.goldenPath.stages[0].oraclePattern;
+  assert.ok(validateConfig(missing).errors.some(error => error.includes('oraclePattern')));
+  const invalid = filled(); invalid.goldenPath.stages[0].oraclePattern = '[';
+  assert.ok(validateConfig(invalid).errors.some(error => error.includes('invalid regular expression')));
 });
 
 test('config (negative control): the scaffold stub is rejected, so a new app is red until filled', () => {
@@ -102,15 +124,46 @@ test('launch scan: an app repo outside consumers.json fails', () => {
   assert.ok(classify(reg, resources, consumers).some((f) => f.includes('consumers.json')));
 });
 
-test('receipts: public needs a fresh success; missing, failed or stale fail after enforceFrom', () => {
-  const app = { id: 'a', stage: 'public', enforceFrom: '2026-10-01' };
-  const fresh = { state: 'success', createdAt: '2026-10-30T00:00:00Z' };
-  assert.equal(receiptVerdict({ app, latest: fresh, maxAgeDays: 7, now: NOW }).ok, true);
-  assert.equal(receiptVerdict({ app, latest: null, maxAgeDays: 7, now: NOW }).level, 'fail');
-  assert.equal(receiptVerdict({ app, latest: { ...fresh, state: 'failure' }, maxAgeDays: 7, now: NOW }).ok, false);
-  assert.equal(receiptVerdict({ app, latest: { ...fresh, createdAt: '2026-10-01T00:00:00Z' }, maxAgeDays: 7, now: NOW }).ok, false);
-  assert.equal(receiptVerdict({ app: { ...app, enforceFrom: '2026-12-01' }, latest: null, maxAgeDays: 7, now: NOW }).level, 'warn');
-  assert.equal(receiptVerdict({ app: { ...app, stage: 'prelaunch' }, latest: null, maxAgeDays: 7, now: NOW }).ok, true);
+test('receipts: only a fresh authenticated receipt bound to its app, repo and SHA passes', () => {
+  const app = { id: 'sample-app', repo: 'example/app', stage: 'public', enforceFrom: '2026-10-01' };
+  const fresh = certifiedLatest();
+  const verdict = (latest, overrides = {}) => receiptVerdict({ app, latest, key: RECEIPT_KEY,
+    maxAgeDays: 7, now: NOW, ...overrides });
+  assert.equal(verdict(fresh).ok, true);
+  assert.equal(verdict(null).level, 'fail');
+  assert.equal(verdict({ ...fresh, state: 'failure' }).ok, false);
+  assert.equal(verdict(fresh, { key: 'wrong-publisher-key' }).ok, false);
+  assert.equal(verdict(fresh, { app: { ...app, id: 'other-app' } }).ok, false);
+  assert.equal(verdict({ ...fresh, repository: 'example/other' }).ok, false);
+  assert.equal(verdict({ ...fresh, sha: 'b'.repeat(40) }).ok, false);
+  assert.equal(verdict({ ...fresh, ref: 'refs/heads/main' }).ok, false);
+  assert.equal(verdict({ ...fresh, sha: undefined, ref: undefined }).ok, false);
+});
+
+test('receipts: status-only, tampered and replayed certification evidence stays red', () => {
+  const app = { id: 'sample-app', repo: 'example/app', stage: 'public', enforceFrom: '2026-10-01' };
+  const verdict = (latest) => receiptVerdict({ app, latest, key: RECEIPT_KEY, maxAgeDays: 7, now: NOW });
+  const statusOnly = { state: 'success', createdAt: '2026-10-31T10:02:00Z',
+    repository: app.repo, ref: SHA, sha: SHA };
+  assert.equal(verdict(statusOnly).ok, false);
+  const tampered = structuredClone(certifiedLatest());
+  tampered.payload.receipt.runId = 'forged-run';
+  assert.equal(verdict(tampered).ok, false);
+  const badDigest = structuredClone(certifiedLatest());
+  badDigest.payload.digest = '0'.repeat(64);
+  assert.equal(verdict(badDigest).ok, false);
+  const badRun = structuredClone(certifiedLatest());
+  badRun.payload.runId = 'different-run';
+  assert.equal(verdict(badRun).ok, false);
+  const staleReceipt = certifiedLatest({ startedAt: '2026-10-01T10:00:00Z',
+    finishedAt: '2026-10-01T10:01:00Z' });
+  assert.equal(verdict(staleReceipt).ok, false);
+  const staleDeployment = { ...certifiedLatest(), createdAt: '2026-10-01T10:02:00Z' };
+  assert.equal(verdict(staleDeployment).ok, false);
+  assert.equal(receiptVerdict({ app: { ...app, enforceFrom: '2026-12-01' }, latest: null,
+    key: RECEIPT_KEY, maxAgeDays: 7, now: NOW }).level, 'warn');
+  assert.equal(receiptVerdict({ app: { ...app, stage: 'prelaunch' }, latest: null,
+    key: RECEIPT_KEY, maxAgeDays: 7, now: NOW }).ok, true);
 });
 
 test('scaffold: writes every inherited piece with values filled and never overwrites', () => {

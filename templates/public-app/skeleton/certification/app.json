@@ -6,11 +6,11 @@
   "policy": "JovieInc/ci canon/PUBLIC-APP-CERTIFICATION.md",
   "goldenPath": {
     "stages": [
-      { "id": "entry", "kind": "entry", "surface": "web", "oracle": "TODO: what a first-time visitor must understand on the first screen" },
-      { "id": "signup", "kind": "signup", "surface": "web", "oracle": "TODO: a canary account is created and signed in as itself" },
-      { "id": "onboarding", "kind": "onboarding", "surface": "web", "oracle": "TODO: onboarding completes with the canary's own inputs reflected back" },
-      { "id": "first-value", "kind": "first-value", "surface": "web", "oracle": "TODO: the canary sees the product's core value with its own data" },
-      { "id": "paid-conversion", "kind": "paid-conversion", "surface": "web", "oracle": "TODO: the paywall shows the live price and a test purchase unlocks the paid plan" }
+      { "id": "entry", "kind": "entry", "surface": "web", "oracle": "TODO: what a first-time visitor must understand on the first screen", "oraclePattern": "TODO: trusted DOM pattern proving the entry outcome" },
+      { "id": "signup", "kind": "signup", "surface": "web", "oracle": "TODO: a canary account is created and signed in as itself", "oraclePattern": "TODO: trusted DOM pattern proving the signed-in canary identity" },
+      { "id": "onboarding", "kind": "onboarding", "surface": "web", "oracle": "TODO: onboarding completes with the canary's own inputs reflected back", "oraclePattern": "TODO: trusted DOM pattern proving the canary inputs were saved" },
+      { "id": "first-value", "kind": "first-value", "surface": "web", "oracle": "TODO: the canary sees the product's core value with its own data", "oraclePattern": "TODO: trusted DOM pattern proving the personalized result" },
+      { "id": "paid-conversion", "kind": "paid-conversion", "surface": "web", "oracle": "TODO: the paywall shows the live price and a test purchase unlocks the paid plan", "oraclePattern": "TODO: trusted DOM pattern proving the live price and paid unlock" }
     ],
     "flows": { "web": "certification/flows/web.mjs" },
     "accounts": { "policy": "canary-only", "source": "TODO: doppler:<project>/<config> keys for canary accounts (never in git)" }

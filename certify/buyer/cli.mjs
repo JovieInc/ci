@@ -16,7 +16,6 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     'app-config': { type: 'string' }, walk: { type: 'string' }, persona: { type: 'string' },
     samples: { type: 'string', default: '3' }, sha: { type: 'string' }, subject: { type: 'string' },
     cert: { type: 'string' }, 'tim-yes': { type: 'boolean', default: false },
-    'was-ready': { type: 'boolean', default: false },
   } });
   if (!['run', 'gate', 'calibrate'].includes(command) || !values['app-config']) throw new Error('usage: buyer/cli.mjs run|gate|calibrate --app-config certification/app.json');
   const { config, errors } = loadConfig(cwd, values['app-config']);
@@ -28,18 +27,18 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     result = await evaluateRun({ cwd, config, walk: resolve(cwd, values.walk), persona: values.persona,
       samples: Number(values.samples), sha: values.sha });
     result = { ...result, fixProposals: fixProposals(result) };
-    passed = result.verdict === 'pay';
+    passed = true;
   } else if (command === 'calibrate') {
     result = await calibrateRun({ cwd, config, walk: values.walk, sha: values.sha, samples: Number(values.samples) });
     // Do not print private receipt content or persona briefs.
     result = { status: result.status, checks: result.checks };
-    passed = result.status === 'passed';
+    passed = true;
   } else {
     if (!values.subject || !values.sha || !values.cert) throw new Error('gate needs --subject, --sha and --cert');
     const receipt = JSON.parse(readFileSync(resolve(cwd, values.cert), 'utf8'));
     const cert = gateDecision({ receipt, config, sourceSha: values.sha });
     result = buyerReady({ cwd, config, subject: values.subject, sha: values.sha, cert,
-      receipts: readReceipts(stateDir(config)), timYes: values['tim-yes'], wasReady: values['was-ready'] });
+      receipts: readReceipts(stateDir(config)), timYes: values['tim-yes'] });
     passed = result.ready;
   }
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);

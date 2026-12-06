@@ -3,14 +3,20 @@ import assert from 'node:assert/strict';
 import { buyerReady } from '../../certify/buyer/gate.mjs';
 import { calibrate } from '../../certify/buyer/calibrate.mjs';
 import { sealReceipt } from '../../certify/buyer/store.mjs';
-import { fixture, APPS, gateFixture, NOW, SHA, strong } from './fixtures/support.mjs';
+import { verifyReceiptSignature } from '../../certify/judge/receipt.mjs';
+import { fixture, APPS, gateFixture, NOW, SHA } from './fixtures/support.mjs';
 
-for (const app of APPS) test(`${app.app}: ready is own-walk pay plus calibration, certification and Tim yes`, t => {
+for (const app of APPS) test(`${app.app}: ready requires deterministic own-walk authorization and Tim yes`, t => {
   const f = fixture(t, app, { paths: true });
   const input = { ...gateFixture(f.config), cwd: f.cwd };
-  assert.equal(buyerReady(input).ready, true);
+  const ready = buyerReady(input);
+  assert.equal(ready.ready, true);
+  assert.equal(ready.authorization.source, 'deterministic-walk');
+  assert.equal(verifyReceiptSignature(ready.authorization, input.signingKey), true);
+  assert.deepEqual(ready.advisory, { verdict: 'pay', pPay: 0.7 });
   const waiting = buyerReady({ ...input, timYes: false });
   assert.equal(waiting.ready, false); assert.equal(waiting.machineReady, true);
+  assert.equal(waiting.authorization, null);
   assert.equal(waiting.next, 'ask-tim'); assert.ok(waiting.reasons.includes('tim-approval-required'));
   assert.equal(buyerReady({ ...input, timYes: 'yes' }).ready, false);
 });
@@ -23,44 +29,24 @@ const mutations = [
   ['cert SHA missing', input => { delete input.cert.sourceSha; }],
   ['cert SHA mismatch', input => { input.cert.sourceSha = 'other'; }],
   ['cert app mismatch', input => { input.cert.app = 'other'; }],
+  ['cert walk missing', input => { delete input.cert.walkId; }],
+  ['cert digest missing', input => { delete input.cert.digest; }],
+  ['cert deterministic control missing', input => { delete input.cert.controlVersion; }],
+  ['authorization signing key missing', input => { input.signingKey = ''; }],
   ['cert invalid date', input => { input.cert.judgedAt = 'invalid'; }],
   ['cert future date', input => { input.cert.judgedAt = new Date(NOW + 1).toISOString(); }],
   ['cert stale', input => { input.cert.judgedAt = new Date(NOW - 4 * 86_400_000).toISOString(); }],
   ['missing own walk', input => { input.receipts.pop(); }],
   ['stand-in own walk', input => { input.receipts.at(-1).walkSubject = null; }],
   ['own wrong SHA', input => { input.receipts.at(-1).sha = 'other'; }],
-  ['own no strong tier', input => { input.receipts.at(-1).strong = null; }],
-  ['own abstain', input => { input.receipts.at(-1).verdict = 'abstain'; }],
-  ['own no-pay', input => { input.receipts.at(-1).verdict = 'no_pay'; }],
+  ['own walk mismatch', input => { input.receipts.at(-1).walkId = 'other-walk'; }],
+  ['own advisory role missing', input => { delete input.receipts.at(-1).decisionRole; }],
   ['own stale', input => { input.receipts.at(-1).at = new Date(NOW - 4 * 86_400_000).toISOString(); }],
   ['own future', input => { input.receipts.at(-1).at = new Date(NOW + 1).toISOString(); }],
   ['own invalid time', input => { input.receipts.at(-1).at = 'invalid'; }],
   ['own outdated rubric', input => { input.receipts.at(-1).rubric = 'old'; }],
-  ['own NaN p', input => { input.receipts.at(-1).pPay = NaN; }],
-  ['own below entry hysteresis', input => { const row = input.receipts.at(-1); row.pPay = 0.62; row.strong = strong(0.62); }],
-  ['own low coherent sample', input => { input.receipts.at(-1).strong.sampleP[0].p = 0.49; }],
-  ['own incoherent sample', input => { input.receipts.at(-1).strong.sampleP[0].coherent = false; }],
-  ['own error sample', input => { input.receipts.at(-1).strong.failures.push('offline'); }],
-  ['own vacuous samples', input => { input.receipts.at(-1).strong.sampleP = []; }],
-  ['own null sample p', input => { input.receipts.at(-1).strong.sampleP[0].p = null; }],
-  ['own inflated median', input => { input.receipts.at(-1).strong.sampleP.forEach(row => { row.p = 0.5; }); }],
-  ['own missing coherent count', input => { delete input.receipts.at(-1).strong.coherentSamples; }],
   ['own company-config drift', input => { input.receipts.at(-1).configDigest = 'old'; }],
   ['own receipt app mismatch', input => { input.receipts.at(-1).app = 'other'; }],
-  ['missing positive', input => { input.receipts.splice(3, 1); }],
-  ['failed positive', input => { input.receipts[3].verdict = 'no_pay'; }],
-  ['positive without strong', input => { input.receipts[3].strong = null; }],
-  ['positive stale', input => { input.receipts[3].at = new Date(NOW - 4 * 86_400_000).toISOString(); }],
-  ['missing holdout', input => { input.receipts.shift(); }],
-  ['failed holdout', input => { input.receipts[0].verdict = 'pay'; input.receipts[0].holdoutHolds = true; }],
-  ['abstaining holdout', input => { input.receipts[0].verdict = 'abstain'; }],
-  ['stale holdout', input => { input.receipts[0].at = new Date(NOW - 4 * 86_400_000).toISOString(); }],
-  ['missing control', input => { input.receipts.splice(4, 1); }],
-  ['paying control', input => { input.receipts[4].verdict = 'pay'; }],
-  ['abstaining control', input => { input.receipts[4].verdict = 'abstain'; }],
-  ['control probability missing', input => { input.receipts[4].pPay = null; }],
-  ['control stale', input => { input.receipts[4].at = new Date(NOW - 4 * 86_400_000).toISOString(); }],
-  ['control wrong SHA', input => { input.receipts[4].sha = 'other'; }],
   ['no receipts', input => { input.receipts = []; }],
 ];
 for (const [name, mutate] of mutations) test(`negative control: ready gate rejects ${name}`, t => {
@@ -70,23 +56,26 @@ for (const [name, mutate] of mutations) test(`negative control: ready gate rejec
   assert.equal(result.ready, false, name); assert.equal(result.machineReady, false, name);
   assert.equal(result.next, 'keep-cooking'); assert.ok(result.reasons.length);
 });
-test('ready hysteresis preserves a verified ready state at 0.62 but never enters there', t => {
+for (const verdict of ['pay', 'no_pay', 'abstain']) test(`model ${verdict} remains advisory at the buyer gate`, t => {
   const f = fixture(t); const input = { ...gateFixture(f.config), cwd: f.cwd };
-  const own = input.receipts.pop(); own.pPay = 0.62; own.strong = strong(0.62); input.receipts.push(sealReceipt(own));
-  assert.equal(buyerReady(input).ready, false);
-  assert.equal(buyerReady({ ...input, wasReady: true }).ready, true);
+  const own = input.receipts.pop();
+  own.verdict = verdict; own.pPay = verdict === 'pay' ? 1 : null; own.strong = null;
+  input.receipts.push(sealReceipt(own));
+  const result = buyerReady(input);
+  assert.equal(result.ready, true);
+  assert.equal(result.advisory.verdict, verdict);
+});
+test('model-only pay cannot mint buyer authorization', t => {
+  const f = fixture(t); const input = { ...gateFixture(f.config), cwd: f.cwd, cert: null };
+  const result = buyerReady(input);
+  assert.equal(result.advisory.verdict, 'pay');
+  assert.equal(result.ready, false);
+  assert.equal(result.authorization, null);
 });
 test('receipt integrity is checked by pure gate as well as the file reader', t => {
   const f = fixture(t); const input = { ...gateFixture(f.config), cwd: f.cwd };
   input.receipts.at(-1).pPay = 0.99;
   assert.equal(buyerReady(input).ready, false);
-});
-test('calibration requires three distinct configured holdouts and a positive', t => {
-  const f = fixture(t); const input = { ...gateFixture(f.config), cwd: f.cwd };
-  input.config.buyer.calibration.holdouts = [input.config.buyer.calibration.holdouts[0]];
-  assert.equal(buyerReady(input).ready, false);
-  input.config.buyer.calibration.positiveCanaries = [];
-  assert.ok(buyerReady(input).reasons.includes('calibration-no-positive-canary'));
 });
 for (const spec of APPS) test(`${spec.app}: calibrate executes all holdouts, positives and off-audience controls`, async t => {
   const f = fixture(t, spec); const seen = [];
