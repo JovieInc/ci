@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, symlinkSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runWalk } from '../../certify/walk/walk.mjs';
-import { ingestWalk, probeDuration, extractFrame, withWindows } from '../../certify/buyer/ingest.mjs';
+import { ingestWalk, probeDuration, extractFrame, withWindows, SAMPLE_EVERY_SEC, MAX_WALK_STEPS } from '../../certify/buyer/ingest.mjs';
 import { appFile, readWalk, requiredStages } from '../../certify/judge/artifacts.mjs';
 import { judgeWalk } from '../../certify/judge/judge.mjs';
 import { buildClaudeArgs, parseEnvelope, runClaude } from '../../certify/judge/model.mjs';
@@ -136,6 +136,8 @@ test('bare video sampling and external media failures remain fail closed', t => 
   const f = fixture(t); const video = join(f.root, 'input.webm'); writeFileSync(video, 'fake');
   assert.equal(probeDuration(video), null); assert.equal(extractFrame(video, 0, join(f.root, 'bad.png')), false);
   assert.throws(() => ingestWalk(video, { probe: () => null }), /duration/);
+  const oversizedDuration = 2 + SAMPLE_EVERY_SEC * MAX_WALK_STEPS;
+  assert.throws(() => ingestWalk(video, { ...media, probe: () => oversizedDuration }), /duration exceeds step limit/);
   const walk = ingestWalk(video, media); assert.equal(walk.steps.length, 2); rmSync(walk.frameDir, { recursive: true });
   assert.equal(withWindows([{ tSec: 1 }, { tSec: 3 }], 5)[0].endSec, 3);
   assert.throws(() => ingestWalk(join(f.root, 'x.txt')), /not a walk/);
