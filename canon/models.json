@@ -1,0 +1,26 @@
+{
+  "schema": "company-models/v1",
+  "rule": "canon/MODELS.md",
+  "note": "Versioned model ids that go stale. A match outside a repo's declared model map (.company-guards/model-pin-baseline.json `maps`) or an exempt path is a hard-coded pin. Patterns are JavaScript regex sources, matched case-insensitively.",
+  "versionedIdPatterns": [
+    "\\bclaude-(?:opus|sonnet|haiku|fable)-\\d+(?:[.-]\\d+)*(?:-\\d{8})?\\b",
+    "\\bclaude-\\d+(?:[.-]\\d+)*-(?:opus|sonnet|haiku)\\b",
+    "\\bgpt-\\d+(?:\\.\\d+)?o?(?:-(?:luna|terra|sol|astra|mini|nano|pro|codex|max|turbo|thinking))*\\b",
+    "\\bglm-\\d+(?:\\.\\d+)?(?:-(?:flash|flashx|fast|turbo|air))?\\b",
+    "\\bgrok-\\d+(?:\\.\\d+)?(?:-(?:fast|mini|reasoning|non-reasoning))?\\b",
+    "\\bkimi-k\\d+(?:\\.\\d+)?(?:-(?:pro|code|fast|highspeed))*\\b",
+    "\\bdeepseek-[vr]\\d+(?:\\.\\d+)?(?:-(?:flash|pro|\\d{4}))*\\b",
+    "\\bgemini-\\d+(?:\\.\\d+)?(?:-(?:pro|flash|lite|image))*\\b",
+    "\\bqwen\\d+(?:\\.\\d+)?(?:-[a-z0-9]+)*\\b",
+    "\\bllama-\\d+(?:\\.\\d+)?(?:-[a-z0-9]+)*\\b"
+  ],
+  "exemptPaths": [
+    "(?:^|/)(?:node_modules|vendor|docs|fixtures|__tests__|__snapshots__|tests?|evals?|test-vectors)/",
+    "\\.(?:test|spec|stories|gen)\\.",
+    "\\.(?:md|mdx|txt|lock|svg|png|jpe?g|webp|gif|pdf)$",
+    "(?:^|/)(?:pnpm-lock\\.yaml|package-lock\\.json|yarn\\.lock|uv\\.lock|poetry\\.lock|CHANGELOG[^/]*)$",
+    "(?:^|/)\\.company-guards/"
+  ],
+  "scannedExtensions": ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts", "py", "sh", "bash", "yml", "yaml", "toml", "json", "jsonc", "swift", "kt", "go", "rs"],
+  "claudeCodeAliases": ["opus", "sonnet", "haiku", "fable"]
+}

@@ -60,14 +60,16 @@ export function parseLockfile(path, text) {
   if (text == null) return { resolutions: [], importers: {}, overrides: {} };
   const resolutions = new Map();
   const importers = {};
-  const add = (name, version) => {
+  const add = (name, version, integrity) => {
     const v = versionOf(version);
-    if (v) resolutions.set(`${name}@${v}`, { name, version: v });
+    if (!v) return;
+    const key = `${name}@${v}`;
+    if (integrity || !resolutions.has(key)) resolutions.set(key, { name, version: v, ...(integrity && { integrity }) });
   };
   if (path.endsWith('pnpm-lock.yaml')) {
     const doc = pnpmMapping(text);
     for (const block of [doc.packages, doc.snapshots])
-      for (const [key] of entries(block)) { const p = packageKey(key); if (p) add(p.name, p.version); }
+      for (const [key, entry] of entries(block)) { const p = packageKey(key); if (p) add(p.name, p.version, entry?.resolution?.integrity); }
     for (const [id, importer] of entries(doc.importers ?? { '.': doc })) {
       importers[id] = {};
       for (const [name, dep] of entries(directDependencies(importer))) {
@@ -80,7 +82,7 @@ export function parseLockfile(path, text) {
   }
   const doc = JSON.parse(text);
   for (const [key, pkg] of entries(doc.packages)) {
-    if (key.includes('node_modules/')) add(pkg.name ?? key.slice(key.lastIndexOf('node_modules/') + 13), pkg.version);
+    if (key.includes('node_modules/')) add(pkg.name ?? key.slice(key.lastIndexOf('node_modules/') + 13), pkg.version, pkg.integrity);
     else {
       const deps = directDependencies(pkg);
       importers[key || '.'] = Object.fromEntries(entries(deps).map(([name, specifier]) => {
@@ -93,7 +95,7 @@ export function parseLockfile(path, text) {
     importers['.'] = {};
     const walk = (deps, direct = false) => {
       for (const [name, dep] of entries(deps)) {
-        add(name, dep.version);
+        add(name, dep.version, dep.integrity);
         if (direct) importers['.'][name] = { specifier: dep.version, version: dep.version };
         walk(dep.dependencies);
       }

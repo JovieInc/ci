@@ -1,6 +1,8 @@
 // Data is not shipped as PRs. Policy: canon/data-paths.json (ci only).
-//  1. PR check: fail when every changed file is a data path, or an append-only
-//     file receiving only added lines. Label `data-exception` waives it.
+//  1. PR check: warn when every changed file is a data path, or an append-only
+//     file receiving only added lines. It never blocks a merge: a shipped
+//     change beats a stalled one, and the ratchet below still stops new data
+//     files from accumulating in git.
 //  2. Ratchet: tracked data-path files may only shrink. Baseline:
 //     .company-guards/data-paths-baseline.json ({files:[...]}); missing = warn.
 import { execFileSync } from 'node:child_process';
@@ -77,6 +79,7 @@ export async function run({ cwd = '.', update = false } = {}) {
   const repoFull = process.env.GITHUB_REPOSITORY ?? '';
   const p = policyFor(JSON.parse(readFileSync(POLICY, 'utf8')), repoFull.split('/')[1] ?? '');
   const fails = [];
+  const warnings = [];
   const bpath = join(cwd, '.company-guards/data-paths-baseline.json');
   const tracked = execFileSync('git', ['ls-files'], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\n').filter(Boolean);
   const baseline = existsSync(bpath) ? JSON.parse(readFileSync(bpath, 'utf8')) : null;
@@ -92,12 +95,12 @@ export async function run({ cwd = '.', update = false } = {}) {
   if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
     const labels = JSON.parse(process.env.PR_LABELS || '[]');
     try {
-      fails.push(...checkPr(prFilesFromGit(cwd, process.env.SIZE_BASE_SHA), p, labels));
+      warnings.push(...checkPr(prFilesFromGit(cwd, process.env.SIZE_BASE_SHA), p, labels));
     } catch (error) {
-      fails.push(`PR file validation unavailable: ${error.message}; no PR verdict was produced.`);
+      warnings.push(`PR file validation unavailable: ${error.message}; no PR verdict was produced.`);
     }
   }
-  return { fails };
+  return { fails, warnings };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

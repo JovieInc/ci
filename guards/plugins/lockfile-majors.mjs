@@ -4,8 +4,11 @@ import { readFileSync } from 'node:fs';
 import { posix, join } from 'node:path';
 import {
   parseLockfile, resolutionDiff, newDirectDependencies, declarations, levenshtein,
-  directDependencies, manifestSpecifiers, looseDiff,
+  directDependencies, manifestSpecifiers, looseDiff, majorKey,
 } from '../lib/lockfile.mjs';
+
+import { latestStableNpm } from '../lib/stable-npm.mjs';
+import { loadPolicy } from './auto-update.mjs';
 
 export const name = 'lockfile-majors';
 const LOCKS = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json'];
@@ -24,6 +27,16 @@ export const overrideTarget = (key) => {
   return at === -1 ? last : last.slice(0, at);
 };
 const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+
+// Only a strictly lower exact stable pin is a rollback. A prerelease, ambiguous
+// prior selection or forward bump still needs an authenticated current target.
+function isRollback(from, to) {
+  const numeric = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+  if (!numeric.test(from) || !numeric.test(to)) return false;
+  const before = from.split('.').map(BigInt), after = to.split('.').map(BigInt);
+  const difference = after.findIndex((part, i) => part !== before[i]);
+  return difference >= 0 && after[difference] < before[difference];
+}
 
 async function ageChecks(items, { fetch, now, timeoutMs }) {
   if (items.length > 400) return ['AGE: too many new resolutions to age-check; split the PR'];
@@ -52,6 +65,14 @@ async function ageChecks(items, { fetch, now, timeoutMs }) {
           const published = Date.parse(doc.time?.[p.version]);
           const site = `${p.path}: ${pkg} ${p.from.join(', ') || '<absent>'} -> ${p.version}`;
           if (!Number.isFinite(published)) return [`AGE: ${site}: registry unreachable; fail closed for dependency changes (release time missing)`];
+          if (p.immediate) {
+            try {
+              const latest = latestStableNpm(pkg, doc, now);
+              if (!p.exact || latest.version !== p.version || latest.integrity !== p.integrity)
+                throw new Error('candidate version or lockfile integrity differs from npm latest');
+              return [];
+            } catch (error) { return [`STABLE: ${site}: ${error.message}`]; }
+          }
           return now - published < 3 * 86400_000 ? [`AGE: ${site}: release is younger than 3 days`] : [];
         });
       } catch {
@@ -103,21 +124,59 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
   const declared = declarations(env.PR_BODY);
   const matched = new Set();
   const gates = JSON.parse(readFileSync(gatesURL, 'utf8')).gates;
-  const ages = new Map();
+  const ages = [];
+  const immediateNames = new Set(loadPolicy().immediateStable.npm);
   const baseNames = new Set(pairs.flatMap((p) => Object.values(p.base.importers).flatMap(Object.keys)));
   const headNames = new Set(pairs.flatMap((p) => Object.values(p.head.importers).flatMap(Object.keys)));
   for (const { path, base: old, head } of pairs) {
     const { added, majors } = resolutionDiff(old.resolutions, head.resolutions);
-    for (const p of added) {
-      const from = old.resolutions.filter((q) => q.name === p.name).map((q) => q.version);
-      ages.set(`${p.name}@${p.version}`, { ...p, from, path });
+    const changedTargets = new Set();
+    const directMajors = new Map();
+    const recordTransition = (name, from, to) => {
+      if (from === to) return;
+      if (immediateNames.has(name)) changedTargets.add(name + '@' + to);
+      const before = majorKey(from), after = majorKey(to);
+      if (before && after && before !== after) directMajors.set(JSON.stringify([name, from, to]), { name, from: [from], version: to });
+    };
+    for (const [id, deps] of Object.entries(head.importers)) {
+      for (const [name, dep] of Object.entries(deps)) {
+        const prior = old.importers[id]?.[name];
+        if (prior) recordTransition(name, prior.version, dep.version);
+      }
     }
-    for (const p of majors) {
+    for (const [key, value] of Object.entries(head.overrides ?? {})) {
+      const name = overrideTarget(key);
+      if (old.overrides?.[key]) recordTransition(name, old.overrides[key], value);
+    }
+    const targets = new Set(added);
+    for (const p of head.resolutions) if (changedTargets.has(p.name + '@' + p.version)) targets.add(p);
+    for (const p of targets) {
+      const from = old.resolutions.filter((q) => q.name === p.name).map((q) => q.version);
+      const previous = [];
+      let exact = true;
+      for (const [id, deps] of Object.entries(head.importers)) {
+        const prior = old.importers[id]?.[p.name];
+        if (!prior || deps[p.name]?.version !== p.version) continue;
+        if (prior.version !== p.version) previous.push(prior.version);
+        if (deps[p.name].specifier !== p.version) exact = false;
+      }
+      for (const [key, value] of Object.entries(head.overrides ?? {})) {
+        if (overrideTarget(key) === p.name && value === p.version && from.includes(old.overrides?.[key]))
+          previous.push(old.overrides[key]);
+      }
+      const immediate = immediateNames.has(p.name) && previous.some(prior => !exact || !isRollback(prior, p.version));
+      ages.push({ ...p, from, path, immediate, exact });
+    }
+    // An existing transitive resolution can become the selected direct major
+    // without adding a resolution. Require its exact importer/override transition.
+    const effective = [...directMajors.values()];
+    const remaining = majors.filter(p => !effective.some(d => d.name === p.name && d.version === p.version && p.from.includes(d.from[0])));
+    for (const p of [...effective, ...remaining]) {
       const matches = declared.filter((d) => d.kind === 'Dependency-Upgrade' && d.name === p.name &&
         d.to === p.version && p.from.includes(d.from));
       matches.forEach((d) => matched.add(d));
       if (!matches.length) fails.push(`MAJOR: ${path}: ${p.name} ${p.from.join(', ')} -> ${p.version}: needs Dependency-Upgrade: ${p.name} <from> -> ${p.version}`);
-      for (const gate of gates.filter((g) => g.package === p.name))
+      for (const gate of gates.filter((g) => g.package === p.name && (!g.fromMajor || p.from.some(v => v.split('.')[0] === g.fromMajor))))
         warnings.push(`migration-gated: ${p.name} ${p.from.join(', ')} -> ${p.version} requires probe ${gate.probe.script} exit ${gate.requiredExit} (${gate.linear})`);
     }
     for (const p of newDirectDependencies(old.importers, head.importers)) {
@@ -162,7 +221,8 @@ async function inspect({ cwd, env, fetch, now, timeoutMs }) {
       fails.push(`LOCKFILE: ${locks.join(', ') || path}: ${path} dependencies ${JSON.stringify(oldDeps)} -> ${JSON.stringify(deps)}: lockfile missing or out of date`);
   }
   const labels = JSON.parse(env.PR_LABELS || '[]');
-  if (!labels.includes('security-advisory')) fails.push(...await ageChecks([...ages.values()], { fetch, now, timeoutMs }));
+  const checked = labels.includes('security-advisory') ? ages.filter(p => p.immediate) : ages;
+  fails.push(...await ageChecks(checked, { fetch, now, timeoutMs }));
   return { fails, warnings };
 }
 

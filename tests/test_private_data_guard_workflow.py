@@ -55,6 +55,19 @@ class PrivateDataGuard(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("env-file", r.stdout)
 
+    def test_design_source_files_fail(self):
+        r = self.run_guard({"design/homepage.pen": "x\n", "assets/Brand.FIG": "x\n", "art/.pencil/backup.json": "x\n"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout.count("rule=design-source-file"), 3, r.stdout)
+
+    def test_chat_export_fails(self):
+        r = self.run_guard({"exports/conversations/2026-12-05.jsonl": "{}\n"})
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("chat-export", r.stdout)
+
+    def test_chat_code_is_not_a_chat_export(self):
+        self.assertEqual(self.run_guard({"apps/web/app/api/chat/conversations/route.ts": "export {};\n"}).returncode, 0)
+
     def test_internal_hostname_fails_without_echoing_value(self):
         r = self.run_guard({"docs/a.md": "see memory.timwhite.co for details\n"})
         self.assertEqual(r.returncode, 1)

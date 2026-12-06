@@ -6,6 +6,8 @@ their build commands, tests, required checks, deployment and rollback.
 ## Implemented on this branch
 
 - `.github/workflows/dependabot-auto-merge.yml`: callable dependency mediation.
+- `.github/workflows/patched-dependency-updates.yml`: read-only pnpm 9 qualification called by the consumer's existing trusted release event and backstop. Set `working-directory` to the manifest and lockfile directory. Pass `candidate-package` for one release, or omit it to check all existing patches. `companion-overrides` names existing exact pins that must move together.
+  Discovery records per-package evidence. A blocked package produces a bounded repair receipt in the caller run. A qualified artifact contains `candidate.patch` and `receipt.json`, bound to the caller repository, source SHA, directory, workflow run, attempt, target integrity and diff digest. The receipt records the consumer verification script when the caller requests one. The existing publisher must authenticate the Actions run and artifact, compare the current base, accepted owner and lockfile lease, recompute the digest, recheck the promoted release and honor pending holds before submitting an exact-head PR. For the release recheck, place the receipt's `candidate` object in `$RUNNER_TEMP/patched-dependency-result.json` and run `scripts/patched-dependency-update.mjs confirm NAME FROM TO INTEGRITY` from the original manifest directory with the same companion configuration. Required checks, merge, rollout and runtime receipts belong to the consumer.
 - `.github/workflows/secret-scan.yml`: callable pinned-gitleaks scan of the pushed or
   PR range (`full-history`, shadow via `fail-on-findings: false`); behavior tests in
   `tests/test_secret_scan_workflow.py`.
@@ -20,6 +22,12 @@ their build commands, tests, required checks, deployment and rollback.
   `actions/slop-guard/slop-guard.test.mjs`, qualified by `slop-guard-self.yml`.
 - `actions/setup-node-pnpm`, `actions/setup-ios-build`, `actions/asc-api-key`:
   composite actions; inspect their own inputs and prerequisites before use.
+- `actions/setup-github-cli`: installs the registered stable GitHub CLI and verifies
+  the release checksum and `gh api --slurp` support. CI consumers can use
+  `JovieInc/ci/actions/setup-github-cli@<sha>` or the shared `setup-node-pnpm`
+  action. Managed setup can run
+  `bash actions/setup-github-cli/install.sh <bin-directory>` from the same pinned
+  checkout and put that directory first on PATH.
 - `scripts/repository_docs.py`: offline manifest projection and pinned shared-file
   parity. See [documentation parity](docs/DOCUMENTATION-PARITY.md) for tests,
   scope, update procedure, shadow qualification and rollback.
@@ -30,6 +38,23 @@ Previously described `rw-gate-fast`, `rw-gate-risk`, `rw-gate-deep` and
 `rw-merge-queue` workflows are not present on this revision. JOV-2970/JOV-2975
 track shared CI; existing PRs retain ownership of their separate implementation.
 
+## Portable mutation heatmap + surface tokens
+
+Libraries promoted from JovieInc/Jovie #26159: canonical `scoreMutants`,
+baseline+live Mut heatmap feed, and coverage surface-token matching. See
+[mutation heatmap](docs/mutation-heatmap.md) and
+[templates/mutation-heatmap](templates/mutation-heatmap/README.md). Pin a full
+commit SHA; do not weaken required gates. Separate from the CI speed-patterns
+promotion (#55). Inheritance surface is this repository — not `summer-config`.
+
+## Portable CI speed patterns
+
+Libraries and YAML fragments promoted from JovieInc/Jovie (#26115 source-guard
+pool, #26116 fail-closed fan-in + matrix shards, #26117 docs-only structural
+skip). See [ci patterns](docs/ci-patterns.md) and
+[templates/ci-patterns](templates/ci-patterns/README.md). Pin a full commit SHA;
+do not weaken required gates. Inheritance surface is this repository — not
+`summer-config`.
 
 ## Typed shard evidence
 
