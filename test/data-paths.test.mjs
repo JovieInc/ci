@@ -65,3 +65,24 @@ test('run lists a tracked tree larger than the 1 MiB default git buffer', async 
   const { fails } = await run({ cwd: d });
   assert.ok(Array.isArray(fails));
 });
+
+test('a data-only PR warns and never fails the required check', async (t) => {
+  const d = mkdtempSync(join(tmpdir(), 'data-paths-warn-'));
+  t.after(() => rmSync(d, { recursive: true, force: true }));
+  const git = (...a) => execFileSync('git', a, { cwd: d, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main'); git('config', 'user.email', 't@t.t'); git('config', 'user.name', 't');
+  writeFileSync(join(d, 'README.md'), 'x\n'); git('add', '-A'); git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'pr');
+  execFileSync('mkdir', ['-p', join(d, 'canon/wins')]);
+  writeFileSync(join(d, 'canon/wins/wins.jsonl'), '{}\n'); git('add', '-A'); git('commit', '-qm', 'pr');
+  git('checkout', '-q', 'main'); git('merge', '-q', '--no-ff', '-m', 'merge', 'pr');
+  const env = { ...process.env };
+  t.after(() => { process.env = env; });
+  process.env.GITHUB_EVENT_NAME = 'pull_request';
+  process.env.GITHUB_REPOSITORY = 'JovieInc/Jovie';
+  delete process.env.SIZE_BASE_SHA;
+  const { fails, warnings } = await run({ cwd: d });
+  assert.deepEqual(fails, []);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /changes only data/);
+});
