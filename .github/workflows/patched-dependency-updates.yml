@@ -111,7 +111,7 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: consumer/${{ inputs.working-directory }}/package.json
+          version: 9.15.9
           run_install: false
       - id: materialize
         name: Reapply patch, qualify frozen install, verify and bundle allowed files
@@ -121,6 +121,7 @@ jobs:
           FROM: ${{ matrix.candidate.from }}
           TO: ${{ matrix.candidate.to }}
           INTEGRITY: ${{ matrix.candidate.integrity }}
+          QUALIFIER_SHA: ${{ needs.discover.outputs.ci-sha }}
           PATCH_COMPANION_OVERRIDES: ${{ inputs.companion-overrides }}
           REFRESH_DOCS: ${{ inputs.refresh-documentation }}
           VERIFY_SCRIPT: ${{ inputs.verification-script }}
@@ -141,12 +142,14 @@ jobs:
           FROM: ${{ matrix.candidate.from }}
           TO: ${{ matrix.candidate.to }}
           INTEGRITY: ${{ matrix.candidate.integrity }}
+          QUALIFIER_SHA: ${{ needs.discover.outputs.ci-sha }}
           MATERIALIZE: ${{ steps.materialize.outcome }}
         run: |
           set -euo pipefail
           node --input-type=module <<'JS'
           import { readFileSync, writeFileSync } from 'node:fs';
           import { join } from 'node:path';
+          import { qualificationSchema, qualifierProvenance } from './.company-ci/scripts/patch-qualification-evidence.mjs';
           const e = process.env;
           let reason = { success: 'artifact-upload', skipped: 'setup' }[e.MATERIALIZE] ?? 'qualification';
           try {
@@ -154,7 +157,8 @@ jobs:
             if (q.name === e.PACKAGE && q.to === e.TO && q.integrity === e.INTEGRITY && q.frozenInstall === false && q.failure)
               reason = 'patch-conflict';
           } catch (error) { if (error.code !== 'ENOENT') reason = 'invalid-qualifier-receipt'; }
-          const record = { schema: 'patched-qualification/v1', stage: 'blocked', reason, repo: e.REPO, base: e.BASE,
+          const record = { schema: qualificationSchema, stage: 'blocked', reason, repo: e.REPO, base: e.BASE,
+            qualifier: qualifierProvenance(e.QUALIFIER_SHA),
             directory: e.PROJECT_DIR, name: e.PACKAGE, from: e.FROM, to: e.TO, integrity: e.INTEGRITY,
             runId: e.GITHUB_RUN_ID, attempt: e.GITHUB_RUN_ATTEMPT };
           writeFileSync(join(e.RUNNER_TEMP, 'patch-blocked.json'), JSON.stringify(record, null, 2) + '\n');
