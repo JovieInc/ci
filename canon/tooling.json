@@ -469,7 +469,7 @@
    "kind": "skill",
    "name": "eve",
    "purpose": "Build durable backend AI agents with the eve framework",
-   "whenToUse": "See SKILL.md description; invoke via Skill tool.",
+   "whenToUse": "Eve work; in Jovie use the canonical .claude/skills/eve instructions shared with the Codex resolver. Existing global installations remain registered.",
    "owner": "Tim",
    "costTokens": 59,
    "status": "active",
@@ -1462,6 +1462,17 @@
    "whenToUse": "Jovie repo work; see SKILL.md.",
    "owner": "Summer",
    "costTokens": 24,
+   "status": "active",
+   "source": "Jovie:.claude/skills"
+  },
+  {
+   "id": "skill:vercel-ecosystem",
+   "kind": "skill",
+   "name": "vercel-ecosystem",
+   "purpose": "On-demand official Next.js, React, Vercel, AI SDK and Eve guidance with Jovie overrides",
+   "whenToUse": "Writing, reviewing, optimizing or updating the Jovie engineering stack; load only the relevant reference.",
+   "owner": "Summer",
+   "costTokens": 53,
    "status": "active",
    "source": "Jovie:.claude/skills"
   },
