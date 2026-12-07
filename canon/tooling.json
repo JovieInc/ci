@@ -469,11 +469,11 @@
    "kind": "skill",
    "name": "eve",
    "purpose": "Build durable backend AI agents with the eve framework",
-   "whenToUse": "Jovie repo Eve work; shared Claude and Codex instructions.",
+   "whenToUse": "Eve work; in Jovie use the canonical .claude/skills/eve instructions shared with the Codex resolver. Existing global installations remain registered.",
    "owner": "Tim",
    "costTokens": 59,
    "status": "active",
-   "source": "Jovie:.claude/skills"
+   "source": "~/.claude/skills"
   },
   {
    "id": "skill:freeze",
