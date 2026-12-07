@@ -137,6 +137,13 @@ implementation (`certify/`), one small per-app config. Registering an app in
 surface must be classified there; an app cannot move to stage `public`
 without a fresh passing receipt. No per-app opt-in.
 
+## Native iOS Lock Screen decisions
+
+For new iOS apps and changes to system surfaces, start at the proposed
+[Lock Screen and approval design](IOS-LOCK-SCREEN.md): record a useful, private
+recipe or an explicit `none` with rationale. This documents the planning
+default and does not add a required check or authorize a surface to ship.
+
 ## Architecture and anti-slop (ratchets)
 
 - File size: no source file over 500 lines; baselined files may not grow
