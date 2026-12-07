@@ -6,8 +6,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BASELINES = [
-  { path: '.company-guards/size-baseline.json', empty: {}, compare: compareNumericMap },
-  { path: '.company-guards/model-pin-baseline.json', empty: {}, compare: compareModelPin },
+  { path: '.company-guards/size-baseline.json', sourcePath: 'scripts/company-guards/size-baseline.json', empty: {}, compare: compareNumericMap },
+  { path: '.company-guards/model-pin-baseline.json', sourcePath: 'scripts/company-guards/model-pin-baseline.json', empty: {}, compare: compareModelPin },
   { path: '.company-guards/tracker-registry-baseline.json', empty: [], compare: compareStringList },
   { path: '.company-guards/data-paths-baseline.json', empty: { files: [] }, compare: compareDataPaths },
 ];
@@ -103,22 +103,37 @@ export function checkBaselineIntegrity({ cwd = '.', env = process.env } = {}) {
     let trusted;
     try {
       trusted = trustedJson(cwd, sha, baseline.path);
+      // Jovie commits these baselines under scripts/ and materializes the guard
+      // inputs in its workflow. Only a source already in the trusted base can
+      // authorize inherited allowances; validate its proposed copy as well.
+      if (!trusted.error && trusted.value === null && baseline.sourcePath) {
+        const source = trustedJson(cwd, sha, baseline.sourcePath);
+        if (source.error || source.value !== null) trusted = { ...source, path: baseline.sourcePath };
+      }
     } catch (error) {
       failures.push(`${baseline.path}: trusted-base baseline cannot be read: ${error.message}`);
       continue;
     }
-    const proposed = proposedJson(cwd, baseline.path);
-    if (trusted.error || proposed.error) {
-      failures.push(trusted.error ?? proposed.error);
-      continue;
+    const proposedPaths = [baseline.path];
+    // Validate a proposed source even before a workflow materializes it, so a
+    // source-only PR cannot stage allowances for a later pin or workflow edit.
+    if (baseline.sourcePath && (trusted.path === baseline.sourcePath || existsSync(join(cwd, baseline.sourcePath)))) {
+      proposedPaths.push(baseline.sourcePath);
     }
-    if (trusted.value !== null && proposed.value === null) {
-      failures.push(`${baseline.path}: proposed change removes the trusted-base baseline`);
-      continue;
-    }
-    if (proposed.value === null) continue;
-    for (const failure of baseline.compare(trusted.value ?? baseline.empty, proposed.value)) {
-      failures.push(`${baseline.path}: ${failure}`);
+    for (const path of proposedPaths) {
+      const proposed = proposedJson(cwd, path);
+      if (trusted.error || proposed.error) {
+        failures.push(trusted.error ?? proposed.error);
+        continue;
+      }
+      if (trusted.value !== null && proposed.value === null) {
+        failures.push(`${path}: proposed change removes the trusted-base baseline`);
+        continue;
+      }
+      if (proposed.value === null) continue;
+      for (const failure of baseline.compare(trusted.value ?? baseline.empty, proposed.value)) {
+        failures.push(`${path}: ${failure}`);
+      }
     }
   }
   return failures;
