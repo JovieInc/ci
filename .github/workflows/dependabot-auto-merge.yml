@@ -26,6 +26,14 @@ on:
         required: false
         type: boolean
         default: false
+      auto_merge_method:
+        description: >-
+          When set (squash, merge or rebase), arm native auto-merge on safe bumps
+          with this method. Empty (default) keeps label-only admission unless
+          arm_auto_merge is true (squash).
+        required: false
+        type: string
+        default: ''
       compat_label:
         description: Label that routes majors and 0.x minors to the agent compatibility lane.
         required: false
@@ -48,15 +56,40 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Check out dependency declaration tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: JovieInc/ci
+          ref: main
+          path: .company-ci
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/dependabot-declare.mjs
+            canon/dependency-migration-gates.json
+          sparse-checkout-cone-mode: false
+
+      - name: Declare dependency upgrades in the PR body
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATED_DEPENDENCIES: ${{ steps.meta.outputs.updated-dependencies-json }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$UPDATED_DEPENDENCIES" > "$RUNNER_TEMP/dependabot-updated.json"
+          gh pr view "$PR_URL" --json body --jq .body > "$RUNNER_TEMP/dependabot-body.txt"
+          node .company-ci/scripts/dependabot-declare.mjs \
+            --updated "$RUNNER_TEMP/dependabot-updated.json" \
+            --body "$RUNNER_TEMP/dependabot-body.txt" \
+            --gates .company-ci/canon/dependency-migration-gates.json \
+            --out "$RUNNER_TEMP/dependabot-body-out.txt" > "$RUNNER_TEMP/dependabot-summary.json"
+          gh pr edit "$PR_URL" --body-file "$RUNNER_TEMP/dependabot-body-out.txt"
+
       - name: Classify bump
         id: tier
         env:
-          # Every dependency in the PR, so a grouped PR is only as safe as its riskiest bump.
           DEPS: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
           set -euo pipefail
-          # safe: every bump is a patch, or a minor of a 1.x+ package. Anything else
-          # (major, 0.x minor, unknown type) goes to the compatibility lane.
           tier="$(jq -r '
             def major: (. // "" | tostring | ltrimstr("v") | split(".")[0]);
             [ .[] | if .updateType == "version-update:semver-patch" then "safe"
@@ -82,19 +115,43 @@ jobs:
           done
 
       - name: Arm auto-merge on green
-        if: steps.tier.outputs.tier == 'safe' && inputs.arm_auto_merge
+        if: steps.tier.outputs.tier == 'safe' && (inputs.arm_auto_merge || inputs.auto_merge_method != '')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --auto --squash "$PR_URL"
+          METHOD: ${{ inputs.auto_merge_method }}
+        run: |
+          set -euo pipefail
+          method="${METHOD:-squash}"
+          if [ -z "$METHOD" ]; then method=squash; fi
+          case "$method" in squash|merge|rebase) ;; *) echo "::error::auto_merge_method must be squash, merge or rebase (got '$method')"; exit 1 ;; esac
+          gh pr merge --auto "--$method" "$PR_URL" || echo "::warning::auto-merge unavailable for $PR_URL (enable allow_auto_merge in repo settings)"
 
-      - name: Route major to the agent compatibility lane
+      - name: Hold major upgrades as gated drafts
         if: steps.tier.outputs.tier == 'major'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           COMPAT_LABEL: ${{ inputs.compat_label }}
         run: |
+          set -euo pipefail
+          gh pr ready --undo "$PR_URL"
           gh label create "$COMPAT_LABEL" --color FBCA04 --description "Major update: agent compatibility check, then canary" 2>/dev/null || true
-          gh pr edit --add-label "$COMPAT_LABEL" "$PR_URL" || true
-          echo "Major bump for ${{ steps.meta.outputs.dependency-names }}: routed to the agent compatibility lane (no human review)."
+          gh pr edit --add-label "$COMPAT_LABEL" "$PR_URL" || echo "::warning::Could not add $COMPAT_LABEL label"
+          gh pr edit --add-label dependency-major "$PR_URL" || echo '::warning::Could not add dependency-major label'
+          migration_gated="$(node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const summary = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'dependabot-summary.json'), 'utf8'));
+          const gated = new Set(summary.gated);
+          const lines = summary.updates.map(({ dependencyName, prevVersion, newVersion }) =>
+            `- ${dependencyName}: ${prevVersion} → ${newVersion} (${gated.has(dependencyName) ? 'gated' : 'not gated'})`);
+          lines.push('', 'promotion to ready happens when the full suite + migration probe are green and the JOV-13053 90% bar passes (LATER: JOV-13093 promotion job)');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
+          process.stdout.write(String(gated.size > 0));
+          NODE
+          )"
+          if [ "$migration_gated" = true ]; then
+            gh pr edit --add-label migration-gated "$PR_URL" || echo '::warning::Could not add migration-gated label'
+          fi
+          echo "Major bump for ${{ steps.meta.outputs.dependency-names }}: held as draft in the compatibility lane (no human review)."
