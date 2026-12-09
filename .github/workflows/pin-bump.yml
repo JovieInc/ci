@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths: ['canon/**', 'guards/**', 'certify/**', 'templates/public-app/**', '.github/workflows/company-guards.yml', '.github/workflows/public-app-certification.yml']
   workflow_dispatch:
+  repository_dispatch:
+    types: [ci-pin-bump]
 permissions:
   contents: read
 jobs:
