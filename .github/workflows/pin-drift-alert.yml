@@ -1,0 +1,80 @@
+# Alert when a consumer pin is >24h behind with no open bump PR (JOV-13093).
+name: Pin Drift Alert
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  alert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Mint short-lived jovie-bot token
+        id: app
+        if: ${{ vars.JOVIE_BOT_APP_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.JOVIE_BOT_APP_ID }}
+          private-key: ${{ secrets.JOVIE_BOT_PRIVATE_KEY }}
+          owner: JovieInc
+      - name: Check consumers and dispatch bump when stale
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -euo pipefail
+          [ -n "${GH_TOKEN:-}" ] || { echo "jovie-bot not configured; skipping alerts"; exit 0; }
+          node <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { verifyPin } from './guards/drift.mjs';
+          import { evaluateBumpPrHealth, requestPinBumpDispatch } from './guards/pin-bump-health.mjs';
+
+          const consumers = JSON.parse(readFileSync('canon/consumers.json', 'utf8')).repos;
+          const token = process.env.GH_TOKEN;
+          const now = Date.now();
+          let alerted = 0;
+
+          for (const repo of consumers) {
+            const ownerRepo = `JovieInc/${repo}`;
+            const wf = await fetch(`https://api.github.com/repos/${ownerRepo}/contents/.github/workflows/company-guards.yml`, {
+              headers: { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${token}` },
+            });
+            if (!wf.ok) continue;
+            const text = await wf.text();
+            const pin = text.match(/^# ci-ref: ([0-9a-f]{40})$/m)?.[1];
+            if (!pin) continue;
+            let drift;
+            try {
+              drift = await verifyPin(pin, async (path) => {
+                const r = await fetch(`https://api.github.com/repos/JovieInc/ci/${path}`, {
+                  headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}` },
+                });
+                if (!r.ok) throw new Error(path);
+                return r.json();
+              });
+            } catch (e) {
+              console.warn(`::warning title=Pin drift alert::${ownerRepo}: could not evaluate pin — ${e.message}`);
+              continue;
+            }
+            if (drift.ok) continue;
+            const health = await evaluateBumpPrHealth(ownerRepo, { token });
+            if (health.openBumps > 0) continue;
+            if ((drift.ageH ?? 0) <= 24) continue;
+            console.warn(`::warning title=Stale CI pin::${ownerRepo} pin ${pin.slice(0, 8)} ${drift.reason}; no open bump PR`);
+            const d = await requestPinBumpDispatch({
+              consumerRepo: ownerRepo,
+              pinned: pin,
+              token,
+            });
+            if (d.dispatched) {
+              alerted++;
+              console.log(`dispatched ci-pin-bump for ${ownerRepo}`);
+            } else {
+              console.warn(`::warning::dispatch failed for ${ownerRepo}: ${d.reason}`);
+            }
+          }
+          console.log(`pin-drift-alert: ${alerted} dispatch(es)`);
+          NODE
