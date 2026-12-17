@@ -55,10 +55,10 @@ class PrivateDataGuard(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("env-file", r.stdout)
 
-    def test_design_source_files_fail(self):
+    def test_design_files_pass(self):
+        # Design files are fine in public repos (Tim White, 2026-12-17).
         r = self.run_guard({"design/homepage.pen": "x\n", "assets/Brand.FIG": "x\n", "art/.pencil/backup.json": "x\n"})
-        self.assertEqual(r.returncode, 1)
-        self.assertEqual(r.stdout.count("rule=design-source-file"), 3, r.stdout)
+        self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_chat_export_fails(self):
         r = self.run_guard({"exports/conversations/2026-12-05.jsonl": "{}\n"})
