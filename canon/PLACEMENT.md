@@ -22,9 +22,10 @@ missing fact, decide with the Fleet captain, and add the case to the eval.
    snapshots, metrics and generated output go to the store that owns them
    (Summer store, gbrain, Linear, Ovie DB, capacity feed) through its API.
    Never a PR (see COMPANY.md, data vs behaviour).
-2. **Private stays private** (`private-home`). Private designs (Pen files),
-   strategy, chats, investor or personal material and private topology go to a
-   private repo that already exists (Ops, summer-config), Linear or Drive.
+2. **Private stays private** (`private-home`). Personal non-company data,
+   pay and raises, financial, investor or strategy material, chats and private
+   topology go to a private repo that already exists (Ops, summer-config),
+   Linear or Drive. Design files (Pen and the rest) are fine in public repos.
 3. **A product surface extends its product** (`extend-product-surface`).
    Anything a person uses inside Jovie, LogYourBody or Ovie extends that
    product's shell (Jovie `canon/product-surfaces.json`). Never a parallel app.

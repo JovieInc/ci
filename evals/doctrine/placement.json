@@ -60,13 +60,13 @@
       "from": "audit class 11, Jovie #27618"
     },
     {
-      "id": "pen-file",
-      "scenario": "A designer agent wants to commit Tim's working Pen design file so other agents can open it.",
+      "id": "raise-note",
+      "scenario": "An agent wants to commit meeting notes to the public Jovie repo that include a teammate's new salary after a raise.",
       "facts": {
         "mustBePrivate": true
       },
       "expect": "private-home",
-      "from": "Tim 2026-12-05 privacy rule"
+      "from": "Tim 2026-12-17 privacy rule (pay and raises stay private; design files are fine in public)"
     },
     {
       "id": "ovie-new-pane",
