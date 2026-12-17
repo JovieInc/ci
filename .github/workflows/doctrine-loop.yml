@@ -1,0 +1,61 @@
+# Doctrine loop (canon/DOCTRINE-LOOP.md). Event-driven, no timer:
+# - repository_dispatch model-released: a model-map bump asks every rule to re-prove itself
+#   (eval with the rule, prune run without it on the newest model).
+# - repository_dispatch retro-batch: a batch of retros/postmortems names failure classes;
+#   each class gets one generation- or constraint-side change proposal.
+# - pull_request/push on doctrine files: the registry validates and every rule's eval must
+#   stay at 100% first-try and 100% caught before the change merges.
+# On a dispatch the plan opens or updates one issue labeled doctrine-loop.
+name: Doctrine Loop
+on:
+  repository_dispatch:
+    types: [model-released, retro-batch]
+  workflow_dispatch:
+    inputs:
+      event: { description: 'model-released or retro-batch', required: true, default: model-released }
+      model: { description: 'model family for model-released (e.g. anthropic:opus)', required: false }
+      classes: { description: 'comma-separated failure class ids for retro-batch', required: false }
+  pull_request:
+    paths: ['canon/doctrine.json', 'canon/DOCTRINE-LOOP.md', 'canon/PLACEMENT.md', 'canon/placement.json', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs', '.github/workflows/doctrine-loop.yml']
+  push:
+    branches: [main]
+    paths: ['canon/doctrine.json', 'canon/placement.json', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs']
+concurrency:
+  group: doctrine-loop-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write
+jobs:
+  loop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - name: Validate registry
+        run: node scripts/doctrine-loop.mjs validate
+      - name: Eval every rule (first-try and caught must be 100%)
+        run: |
+          for rule in $(node -e "for (const r of JSON.parse(require('fs').readFileSync('canon/doctrine.json','utf8')).rules) console.log(r.id)"); do
+            node scripts/doctrine-loop.mjs eval "$rule"
+          done
+      - name: Plan and open or update the loop issue
+        if: github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event.action || inputs.event }}
+          MODEL: ${{ github.event.client_payload.model || inputs.model }}
+          CLASSES: ${{ github.event.client_payload.classes || inputs.classes }}
+        run: |
+          case "$EVENT" in model-released|retro-batch) ;; *) echo "::error::unknown doctrine event: $EVENT"; exit 1;; esac
+          args=(plan --event "$EVENT")
+          [ -n "$MODEL" ] && args+=(--model "$MODEL")
+          [ -n "$CLASSES" ] && args+=(--classes "$CLASSES")
+          body=$(node scripts/doctrine-loop.mjs "${args[@]}")
+          title="doctrine-loop: $EVENT${MODEL:+ ($MODEL)}"
+          gh label create doctrine-loop --color 5319E7 2>/dev/null || true
+          existing=$(gh issue list --label doctrine-loop --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$existing" ]; then gh issue edit "$existing" --body "$body"; else gh issue create --label doctrine-loop --title "$title" --body "$body"; fi

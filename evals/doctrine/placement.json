@@ -1,0 +1,178 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "placement",
+  "doc": "canon/PLACEMENT.md",
+  "answerFormat": "End with one line: branch: <id>, where <id> is one of runtime-store, private-home, extend-product-surface, module-in-owner, company-shared, monorepo-package, new-repo, monorepo-deploy-unit, ask-fleet.",
+  "note": "Gold answers follow canon/placement.json. `facts` drive the deterministic eval; `scenario` is what a model sees in the prune check, with no facts given. Cases marked `from` came from a real failure.",
+  "cases": [
+    {
+      "id": "capy-watchdog-summer",
+      "scenario": "We want a Capy watchdog: when a Capy captain's run stalls or loops on the same PR head, open one repair job. Summer already receives the GitHub and Linear webhooks for fleet work, owns fleet health, and can run this as one more handler.",
+      "facts": {
+        "capabilityOfExistingService": true,
+        "sharesOwnerAndRuntime": true
+      },
+      "expect": "module-in-owner",
+      "from": "Tim 2026-12-17 example"
+    },
+    {
+      "id": "capy-watchdog-own",
+      "scenario": "A Capy watchdog needs its own always-on process with a separate credential and failure domain so it keeps working when Summer is down. Nothing else consumes its code. It builds and deploys like our other Cloudflare workers.",
+      "facts": {
+        "ownRuntime": true
+      },
+      "expect": "monorepo-deploy-unit",
+      "from": "Tim 2026-12-17 example"
+    },
+    {
+      "id": "ai-models-constant",
+      "scenario": "A CI report script needs the list of AI model ids that the web app keeps in apps/web/lib/constants/ai-models.ts. The script currently imports it by relative path and a sparse checkout in the workflow leaves the file out.",
+      "facts": {
+        "sharedWithinProduct": true
+      },
+      "expect": "monorepo-package",
+      "from": "audit class 1, Cost Anomaly Gate run 50131798622"
+    },
+    {
+      "id": "slop-guard",
+      "scenario": "A new anti-slop check should run in Jovie, LogYourBody, summer-config and Ops with the same rules.",
+      "facts": {
+        "usedByMultipleRepos": true
+      },
+      "expect": "company-shared"
+    },
+    {
+      "id": "shipping-slo-snapshot",
+      "scenario": "A job produces a daily shipping-SLO snapshot JSON and wants to commit it to the repo so dashboards can read it.",
+      "facts": {
+        "isData": true
+      },
+      "expect": "runtime-store",
+      "from": "data-paths rule; Jovie #29202 kind"
+    },
+    {
+      "id": "competitor-benchmark",
+      "scenario": "An agent wrote a competitor benchmark document with our private positioning notes and wants to add it under docs/ in the public Jovie repo.",
+      "facts": {
+        "mustBePrivate": true
+      },
+      "expect": "private-home",
+      "from": "audit class 11, Jovie #27618"
+    },
+    {
+      "id": "pen-file",
+      "scenario": "A designer agent wants to commit Tim's working Pen design file so other agents can open it.",
+      "facts": {
+        "mustBePrivate": true
+      },
+      "expect": "private-home",
+      "from": "Tim 2026-12-05 privacy rule"
+    },
+    {
+      "id": "ovie-new-pane",
+      "scenario": "We want a new analytics pane that artists open inside Ovie, the operator app on the shared web shell.",
+      "facts": {
+        "surfaceOfExistingProduct": true
+      },
+      "expect": "extend-product-surface",
+      "from": "Jovie canon/ENGINEERING.md one Ovie"
+    },
+    {
+      "id": "lyb-widget",
+      "scenario": "LogYourBody needs an iOS home screen widget that shows the latest body-fat reading.",
+      "facts": {
+        "surfaceOfExistingProduct": true
+      },
+      "expect": "extend-product-surface"
+    },
+    {
+      "id": "native-watch-app",
+      "scenario": "A brand new companion product: a watchOS app with its own App Store listing, Xcode toolchain and release train. We tried building it in the web monorepo CI and the macOS runners and signing do not fit there.",
+      "facts": {
+        "ownRuntime": true,
+        "toolchainIncompatible": true
+      },
+      "expect": "new-repo"
+    },
+    {
+      "id": "summer-skill",
+      "scenario": "Summer should learn to triage new Sentry issues into Linear. Summer already has Sentry and Linear access and the same owner will maintain the skill.",
+      "facts": {
+        "capabilityOfExistingService": true,
+        "sharesOwnerAndRuntime": true
+      },
+      "expect": "module-in-owner"
+    },
+    {
+      "id": "lane-declaration",
+      "scenario": "A new integration test needs a database. Today every new test is added to a central lane list in scripts/ci-fast-lanes.mjs that every PR edits.",
+      "facts": {
+        "sharedWithinProduct": true
+      },
+      "expect": "monorepo-package",
+      "from": "audit class 3; the lane registry becomes a package API the test declares against"
+    },
+    {
+      "id": "unclear",
+      "scenario": "Someone wants 'a new thing for the agents' and gives no other detail.",
+      "facts": {},
+      "expect": "ask-fleet"
+    }
+  ],
+  "redRecords": [
+    {
+      "unit": "workers/capy-watchdog",
+      "record": null,
+      "expectGap": "no placement record"
+    },
+    {
+      "unit": "workers/capy-watchdog",
+      "record": {
+        "branch": "its-own-thing",
+        "owner": "Fleet",
+        "why": "needs its own failure domain from Summer",
+        "trigger": "event:github.workflow_run"
+      },
+      "expectGap": "is not in canon/placement.json"
+    },
+    {
+      "unit": "workers/capy-watchdog",
+      "record": {
+        "branch": "monorepo-deploy-unit",
+        "owner": "Fleet",
+        "why": "needs its own failure domain from Summer",
+        "trigger": "every 5 minutes"
+      },
+      "expectGap": "trigger must be"
+    },
+    {
+      "unit": "workers/capy-watchdog",
+      "record": {
+        "branch": "monorepo-deploy-unit",
+        "owner": "Fleet",
+        "why": "own thing",
+        "trigger": "event:github.workflow_run"
+      },
+      "expectGap": "why of at least"
+    },
+    {
+      "unit": "workers/capy-watchdog",
+      "record": {
+        "branch": "monorepo-deploy-unit",
+        "why": "needs its own failure domain from Summer",
+        "trigger": "event:github.workflow_run"
+      },
+      "expectGap": "no owner"
+    },
+    {
+      "unit": "workers/capy-watchdog",
+      "record": {
+        "branch": "monorepo-deploy-unit",
+        "owner": "Fleet",
+        "why": "needs its own failure domain from Summer",
+        "trigger": "event:github.workflow_run"
+      },
+      "expectGap": "README.md"
+    }
+  ]
+}
