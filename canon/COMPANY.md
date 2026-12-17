@@ -52,6 +52,14 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   shipped outcome, not hard caps; restart from notes past a fraction of your
   context window; wakes carry work. Model, effort and run length stay yours.
 
+- Placement: `canon/PLACEMENT.md` (applies in full). Where a new tool, service,
+  package or repo lives, the new-repo starter checklist, and event-driven by
+  default. Checked by the `placement` guard.
+
+- Doctrine loop: `canon/DOCTRINE-LOOP.md` (applies in full). On every new model
+  and every retro batch, one eval-backed change per failure class (generation
+  or constraint), and rules a newer model no longer needs are pruned.
+
 - Models: `canon/MODELS.md` (applies in full). Every model tracks the latest of
   its family: name the family, keep concrete ids in the repo's one model map,
   and let the bump job move it. Checked by the `model-pin` guard.

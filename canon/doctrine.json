@@ -1,0 +1,19 @@
+{
+  "schema": "company-doctrine/v1",
+  "rule": "canon/DOCTRINE-LOOP.md",
+  "note": "Rules under the doctrine loop. Each rule names its doc, the side it improves (generation: what agents are given before they write; constraint: what catches a miss), the failure classes it answers, its eval and its guard. scripts/doctrine-loop.mjs validate checks this file; results of eval and prune runs are data and go to the runtime store or the loop issue, never here.",
+  "events": ["model-released", "retro-batch"],
+  "pruneRule": { "deleteWhenWithoutAtLeast": 0.95, "rewriteMargin": 0.02, "minCases": 8 },
+  "rules": [
+    {
+      "id": "placement",
+      "doc": "canon/PLACEMENT.md",
+      "side": "generation",
+      "classes": ["workflow-dependency-skew", "hot-shared-registry", "late-policy-check", "unplaced-tool"],
+      "eval": "evals/doctrine/placement.json",
+      "decider": "guards/plugins/placement.mjs#decide",
+      "guard": "placement",
+      "owner": "Fleet"
+    }
+  ]
+}

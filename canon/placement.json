@@ -1,0 +1,180 @@
+{
+  "schema": "company-placement/v1",
+  "rule": "canon/PLACEMENT.md",
+  "note": "Where a new thing lives. Branches are tried in order; the first whose `when` facts all hold decides. guards/plugins/placement.mjs (decide) and evals/doctrine/placement.json read this file; change a branch here and the eval in the same PR. A fact missing from the input counts as false.",
+  "facts": {
+    "isData": "It is records, receipts, snapshots, metrics or generated output, not behaviour.",
+    "mustBePrivate": "It holds private designs, strategy, chats, investor or personal material, or private topology.",
+    "surfaceOfExistingProduct": "A person uses it as part of a product that already exists (Jovie, LogYourBody, Ovie).",
+    "capabilityOfExistingService": "It is a new job for an agent or service that already exists (Summer, Ovie, Ray, Capy relay, a worker) and needs that service's data, credentials or context.",
+    "sharesOwnerAndRuntime": "The existing service's owner will own it and it can run in that service's process and deploy without changing its risk or cost profile.",
+    "usedByMultipleRepos": "Two or more company repos consume it (guards, actions, reusable workflows, canon, shared config).",
+    "sharedWithinProduct": "Code, constants or types that several units inside one repo import (apps, scripts, workflows, workers).",
+    "ownRuntime": "It needs its own process, deploy, secrets, scaling or failure domain.",
+    "toolchainIncompatible": "It cannot build, test and release on the host repo's CI (for example a native app with its own store release) after a real attempt."
+  },
+  "branches": [
+    {
+      "id": "runtime-store",
+      "when": {
+        "isData": true
+      },
+      "home": "The runtime store that owns the data (Summer store, gbrain, Linear, Ovie DB, capacity feed), written through its API. Never a PR.",
+      "see": "canon/COMPANY.md#data-vs-behaviour-ratchet"
+    },
+    {
+      "id": "private-home",
+      "when": {
+        "mustBePrivate": true
+      },
+      "home": "A private repo that already exists (Ops, summer-config) or Linear or Drive; never the public repos. A new private repo only through the new-repo starter checklist.",
+      "see": "Jovie docs/REPO-POLICY.md"
+    },
+    {
+      "id": "extend-product-surface",
+      "when": {
+        "surfaceOfExistingProduct": true
+      },
+      "home": "The product's existing shell, registered in Jovie canon/product-surfaces.json. Never a parallel app or repo.",
+      "see": "Jovie canon/ENGINEERING.md#one-surface-per-product"
+    },
+    {
+      "id": "module-in-owner",
+      "when": {
+        "capabilityOfExistingService": true,
+        "sharesOwnerAndRuntime": true
+      },
+      "home": "A module inside the owning service, next to its other jobs, covered by that service's tests and docs."
+    },
+    {
+      "id": "company-shared",
+      "when": {
+        "usedByMultipleRepos": true
+      },
+      "home": "JovieInc/ci: guards/plugins, actions, reusable workflows, canon. Consumers pin it."
+    },
+    {
+      "id": "monorepo-package",
+      "when": {
+        "sharedWithinProduct": true,
+        "ownRuntime": false
+      },
+      "home": "packages/<name> in the host monorepo. Scripts and workflows import the package, never apps/*/lib by relative path."
+    },
+    {
+      "id": "new-repo",
+      "when": {
+        "ownRuntime": true,
+        "toolchainIncompatible": true
+      },
+      "home": "A new repo, only after canon/resources.json can-create passes and with every item of the new-repo starter checklist."
+    },
+    {
+      "id": "monorepo-deploy-unit",
+      "when": {
+        "ownRuntime": true
+      },
+      "home": "workers/<name> or apps/<name> in the host monorepo with its own deploy boundary, tests, README and placement record."
+    }
+  ],
+  "fallback": {
+    "id": "ask-fleet",
+    "home": "No branch matched: the facts are incomplete. Name the missing fact, decide with the Fleet captain, then add the case to evals/doctrine/placement.json."
+  },
+  "triggerDefault": "event",
+  "unitRoots": [
+    "apps",
+    "workers",
+    "packages",
+    "services",
+    "tools"
+  ],
+  "recordFile": ".company-guards/placement.json",
+  "baselineFile": ".company-guards/placement-baseline.json",
+  "whyMin": 30,
+  "starterChecklist": [
+    {
+      "id": "readme",
+      "check": "file",
+      "paths": [
+        "README.md"
+      ],
+      "what": "README with purpose, owner, events it consumes, how to run its tests."
+    },
+    {
+      "id": "agents-doc",
+      "check": "file",
+      "paths": [
+        "AGENTS.md"
+      ],
+      "what": "AGENTS.md with the company canon pointer; CLAUDE.md is a symlink to it (agents-pointer guard)."
+    },
+    {
+      "id": "license",
+      "check": "license",
+      "paths": [
+        "LICENSE"
+      ],
+      "what": "Proprietary LICENSE; no OSS SPDX id in first-party package.json."
+    },
+    {
+      "id": "company-guards",
+      "check": "file",
+      "paths": [
+        ".github/workflows/company-guards.yml"
+      ],
+      "what": "Company guards pinned to a JovieInc/ci SHA and the repo listed in canon/consumers.json."
+    },
+    {
+      "id": "secret-scan",
+      "check": "grep",
+      "paths": [
+        ".github/workflows"
+      ],
+      "pattern": "JovieInc/ci/\\.github/workflows/secret-scan\\.yml|gitleaks",
+      "what": "Secret scan on every push and PR (JovieInc/ci secret-scan.yml)."
+    },
+    {
+      "id": "auto-update",
+      "check": "file",
+      "paths": [
+        ".github/dependabot.yml",
+        ".github/dependabot.yaml",
+        "renovate.json",
+        ".github/renovate.json"
+      ],
+      "what": "Dependency updates per canon/update-policy.json (auto-update guard)."
+    },
+    {
+      "id": "tests-in-ci",
+      "check": "grep",
+      "paths": [
+        ".github/workflows"
+      ],
+      "pattern": "pull_request",
+      "what": "Tests run on pull_request (and merge_group where the repo uses a queue)."
+    },
+    {
+      "id": "event-driven",
+      "check": "guard",
+      "guard": "schedule-registration",
+      "what": "No unregistered schedules; every watcher is event-first (schedule-registration guard)."
+    },
+    {
+      "id": "registered",
+      "check": "guard",
+      "guard": "resource-registry",
+      "what": "Repo is in canon/resources.json with purpose and owner (resource-registry guard)."
+    },
+    {
+      "id": "ruleset",
+      "check": "evidence",
+      "what": "Standard ruleset: protected main, required checks, native merge queue where volume needs it. Evidence link in the placement record."
+    },
+    {
+      "id": "tracker",
+      "check": "evidence",
+      "what": "Linear team or project named in the README so work has an owner to resume."
+    }
+  ]
+}
