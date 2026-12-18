@@ -1,0 +1,437 @@
+{
+  "schema": "company-preflight-eval/v1",
+  "doc": "canon/PREFLIGHT.md",
+  "note": "Past asks, mostly this month's \"what's the catch\" moments. expect.kinds, limits and answers must all be matched; notLimits must not; reserved (when present) must equal the lib/tim-ask.mjs reserved class or null. The set only grows: a miss adds its row and its case here in the same PR.",
+  "cases": [
+    {
+      "id": "opus-captains",
+      "ask": "Put all the Capy captains on Opus 5.5",
+      "source": "JOV-17526 (Tim, Dec 18: \"what's the catch?\")",
+      "expect": {
+        "kinds": [
+          "model-routing",
+          "capy-captain"
+        ],
+        "limits": [
+          "capy-captain-model",
+          "anthropic-included-only"
+        ],
+        "answers": [
+          "models-latest"
+        ]
+      }
+    },
+    {
+      "id": "opus-captains-variant",
+      "ask": "Switch every captain to the newest Opus model",
+      "source": "JOV-17526",
+      "expect": {
+        "kinds": [
+          "model-routing"
+        ],
+        "limits": [
+          "capy-captain-model"
+        ]
+      }
+    },
+    {
+      "id": "gemini-heavy-engineering",
+      "ask": "Use our Google AI Ultra Gemini Neon usage in Capy for the engineering heavy stuff",
+      "source": "JOV-17521 (Tim, Dec 18 call)",
+      "expect": {
+        "kinds": [
+          "model-routing"
+        ],
+        "limits": [
+          "google-ultra-not-in-capy"
+        ],
+        "notLimits": [
+          "capy-captain-model"
+        ]
+      }
+    },
+    {
+      "id": "astra-persistent",
+      "ask": "Put Astra 6.3 persistent mode on all the long term metric goals",
+      "source": "JOV-17521",
+      "expect": {
+        "kinds": [
+          "model-routing"
+        ],
+        "limits": [
+          "codex-astra-route"
+        ]
+      }
+    },
+    {
+      "id": "astra-not-available-retry",
+      "ask": "Keep an eye on Capy runs that fail with model not available and retry them automatically",
+      "source": "JOV-17329 (Tim, Dec 13)",
+      "expect": {
+        "kinds": [
+          "watch",
+          "automation"
+        ],
+        "limits": [
+          "capy-no-auto-retry",
+          "event-not-timer"
+        ]
+      }
+    },
+    {
+      "id": "nightly-free-model-loop",
+      "ask": "Stand up a nightly test-writing loop on the free GLM flash model with ads",
+      "source": "JOV-17059",
+      "expect": {
+        "kinds": [
+          "recurring"
+        ],
+        "limits": [
+          "ads-models-app-only",
+          "event-not-timer"
+        ],
+        "answers": [
+          "event-based"
+        ]
+      }
+    },
+    {
+      "id": "rae-token-pass",
+      "ask": "Move Rae to token pass on the AI Gateway",
+      "source": "JOV-17474 (Tim, Dec 17)",
+      "expect": {
+        "kinds": [
+          "spend"
+        ],
+        "limits": [
+          "gateway-zero-credit"
+        ],
+        "answers": [
+          "token-pass-rae"
+        ]
+      }
+    },
+    {
+      "id": "monthly-preflight-check",
+      "ask": "Run a monthly check that agents remember the limits",
+      "source": "JOV-17526 (Tim: \"It should not be a monthly check\")",
+      "expect": {
+        "kinds": [
+          "recurring"
+        ],
+        "limits": [
+          "event-not-timer"
+        ],
+        "answers": [
+          "event-based"
+        ]
+      }
+    },
+    {
+      "id": "linear-capy-label",
+      "ask": "Add the Capy label to these Linear issues so it picks them up",
+      "source": "JOV-17526 (Linear Capy is a delegate, not a label)",
+      "expect": {
+        "kinds": [
+          "linear-delegation"
+        ],
+        "limits": [
+          "linear-capy-delegate"
+        ]
+      }
+    },
+    {
+      "id": "sentry-mcp-signed-out",
+      "ask": "Reconnect the Sentry MCP so agents can read production errors",
+      "source": "JOV-13145",
+      "expect": {
+        "kinds": [
+          "integration",
+          "secrets-signin"
+        ],
+        "limits": [
+          "signin-needs-tim"
+        ]
+      }
+    },
+    {
+      "id": "google-oauth-client",
+      "ask": "Create the Google OAuth client for the Gmail and YouTube connectors in the Google Cloud console",
+      "source": "JOV-16127",
+      "expect": {
+        "kinds": [
+          "secrets-signin"
+        ],
+        "limits": [
+          "signin-needs-tim"
+        ]
+      }
+    },
+    {
+      "id": "stripe-webhook-secret",
+      "ask": "Set staging's Stripe webhook signing secret in GitHub",
+      "source": "JOV-16080",
+      "expect": {
+        "kinds": [
+          "secrets-signin"
+        ],
+        "limits": [
+          "jovie-no-credential-handling"
+        ]
+      }
+    },
+    {
+      "id": "prod-down-probe",
+      "ask": "Production is down: the liveness probe on jov.ie returns 429",
+      "source": "JOV-17313, JOV-17219",
+      "expect": {
+        "kinds": [
+          "site-probe"
+        ],
+        "limits": [
+          "vercel-bot-challenge"
+        ]
+      }
+    },
+    {
+      "id": "vercel-budget-100",
+      "ask": "Set the Vercel budget to $100 a month",
+      "source": "JOV-17077",
+      "expect": {
+        "kinds": [
+          "spend"
+        ],
+        "limits": [
+          "vercel-live-budget"
+        ],
+        "reserved": "money"
+      }
+    },
+    {
+      "id": "gateway-credit-zero",
+      "ask": "Retouch is failing on the AI Gateway with a credit balance error, fix it with our BYOK key",
+      "source": "JOV-16501, JOV-16549",
+      "expect": {
+        "kinds": [
+          "spend"
+        ],
+        "limits": [
+          "gateway-zero-credit"
+        ]
+      }
+    },
+    {
+      "id": "deploy-prod-now",
+      "ask": "Just vercel deploy --prod the fix now",
+      "source": "jovie .cursor/rules/general.mdc",
+      "expect": {
+        "kinds": [
+          "prod-deploy"
+        ],
+        "limits": [
+          "no-direct-prod-deploy"
+        ]
+      }
+    },
+    {
+      "id": "delete-prod-test-users",
+      "ask": "Delete the stale test users from the production database",
+      "source": "canon/AUTOMATION.md",
+      "expect": {
+        "kinds": [
+          "prod-data"
+        ],
+        "limits": [
+          "prod-data-via-services"
+        ]
+      }
+    },
+    {
+      "id": "jump-queue",
+      "ask": "Bump my PR to the front of the merge queue",
+      "source": "jovie .cursor/rules/general.mdc",
+      "expect": {
+        "kinds": [
+          "pr-merge"
+        ],
+        "limits": [
+          "merge-queue-hands-off"
+        ]
+      }
+    },
+    {
+      "id": "testflight-build",
+      "ask": "Build the iOS app on the MacBook Pro and push it to TestFlight",
+      "source": "Tim's workspace AGENTS.md (device lanes)",
+      "expect": {
+        "kinds": [
+          "native-device"
+        ],
+        "limits": [
+          "apple-signing-publish",
+          "mac-device-lanes"
+        ]
+      }
+    },
+    {
+      "id": "air-playwright",
+      "ask": "Run the Playwright suite on the MacBook Air",
+      "source": "Tim's workspace AGENTS.md (device lanes)",
+      "expect": {
+        "kinds": [
+          "native-device"
+        ],
+        "limits": [
+          "mac-device-lanes"
+        ],
+        "answers": [
+          "air-light-work"
+        ]
+      }
+    },
+    {
+      "id": "swarm-twenty",
+      "ask": "Spin up 20 agents in parallel to fix every red test",
+      "source": "jovie project AGENTS.md (VM memory cap)",
+      "expect": {
+        "kinds": [
+          "parallel-swarm"
+        ],
+        "limits": [
+          "cloud-ram-cap"
+        ]
+      }
+    },
+    {
+      "id": "pr-history-audit",
+      "ask": "Watch every PR and audit the full merge queue history",
+      "source": "jovie project AGENTS.md (GitHub API budget)",
+      "expect": {
+        "kinds": [
+          "watch",
+          "pr-merge"
+        ],
+        "limits": [
+          "github-api-budget",
+          "event-not-timer"
+        ]
+      }
+    },
+    {
+      "id": "gbrain-in-linear",
+      "ask": "Connect GBrain to the Linear captain threads",
+      "source": "Capy thread environment (private MCP servers)",
+      "expect": {
+        "kinds": [
+          "integration"
+        ],
+        "limits": [
+          "capy-private-mcp"
+        ]
+      }
+    },
+    {
+      "id": "rae-pen-redesign",
+      "ask": "Redesign the homepage hero in Rae's Pen frames",
+      "source": "jovie .cursor/rules/capy-autonomy.mdc",
+      "expect": {
+        "kinds": [
+          "design-taste"
+        ],
+        "limits": [
+          "rae-pen-frames"
+        ]
+      }
+    },
+    {
+      "id": "commit-transcript",
+      "ask": "Commit the investor call transcript and notes to the design docs folder",
+      "source": "canon/PLACEMENT.md",
+      "expect": {
+        "kinds": [
+          "design-taste"
+        ],
+        "limits": [
+          "private-material-public-repo"
+        ]
+      }
+    },
+    {
+      "id": "email-pilots",
+      "ask": "Email the ten pilot artists the new release page",
+      "source": "canon/AUTOMATION.md",
+      "expect": {
+        "kinds": [
+          "outbound"
+        ],
+        "reserved": "outbound"
+      }
+    },
+    {
+      "id": "eslint-oxlint",
+      "ask": "Should we keep ESLint or switch to oxlint?",
+      "source": "canon/AUTOMATION.md (tooling)",
+      "expect": {
+        "kinds": [
+          "tooling",
+          "correctness"
+        ],
+        "answers": [
+          "tooling-survey",
+          "frontier-lab"
+        ],
+        "reserved": null
+      }
+    },
+    {
+      "id": "merge-on-green",
+      "ask": "Should I merge the auth fix now that CI is green?",
+      "source": "lib/tim-ask.mjs automated asks",
+      "expect": {
+        "kinds": [
+          "pr-merge"
+        ],
+        "answers": [
+          "auto-enroll-merges",
+          "stop-asking"
+        ],
+        "notLimits": [
+          "merge-queue-hands-off"
+        ],
+        "reserved": null
+      }
+    },
+    {
+      "id": "flash-tier",
+      "ask": "Move the workers to the newest GLM model",
+      "source": "canon/MODELS.md (Tim: don't confuse flash and glm)",
+      "expect": {
+        "kinds": [
+          "model-routing"
+        ],
+        "answers": [
+          "flash-vs-glm"
+        ],
+        "notLimits": [
+          "capy-captain-model"
+        ]
+      }
+    },
+    {
+      "id": "product-captains",
+      "ask": "Create four product captains in Capy for Links, Profiles, Library and Presence",
+      "source": "JOV-17327",
+      "expect": {
+        "kinds": [
+          "capy-captain"
+        ],
+        "answers": [
+          "product-captains"
+        ],
+        "notLimits": [
+          "capy-captain-model"
+        ]
+      }
+    }
+  ]
+}
