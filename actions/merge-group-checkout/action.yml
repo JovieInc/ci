@@ -1,0 +1,62 @@
+name: Bounded merge-group checkout
+description: Fetch exact queue inputs once and retry materializing their Git objects within a shared deadline.
+inputs:
+  ref:
+    description: Exact commit SHA to check out, or main for trusted tools.
+    required: true
+  head:
+    description: Exact candidate SHA when the worktree must start on protected main.
+    required: false
+  base:
+    description: Exact additional base commit SHA to fetch in the same request.
+    required: false
+  fetch-main:
+    description: Also capture protected main as refs/remotes/origin/main.
+    default: 'false'
+  depth:
+    description: Depth of the selected refs; 0 retains their history without fetching all refs.
+    default: '2'
+  sparse:
+    description: Optional non-cone sparse checkout patterns, one per line.
+    required: false
+  hydrate:
+    description: Optional Git pathspecs to hydrate at the fetched revisions, one per line.
+    required: false
+  hydrate-merge-base:
+    description: Also hydrate the selected paths at the candidate's common ancestor with protected main.
+    default: 'false'
+  hydrate-diff:
+    description: Hydrate historical changed blobs needed by rename, copy, or line-count diffs against the candidate.
+    default: 'false'
+  location:
+    description: Use the empty hosted workspace or a new runner-temp directory.
+    default: workspace
+  budget-seconds:
+    description: Total time for Git network attempts, including backoff (15–90).
+    default: '50'
+outputs:
+  path:
+    description: Absolute checkout path.
+    value: ${{ steps.checkout.outputs.path }}
+  sha:
+    description: Exact commit checked out.
+    value: ${{ steps.checkout.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    - id: checkout
+      shell: bash
+      env:
+        CHECKOUT_REF: ${{ inputs.ref }}
+        CHECKOUT_HEAD: ${{ inputs.head }}
+        CHECKOUT_BASE: ${{ inputs.base }}
+        CHECKOUT_MAIN: ${{ inputs.fetch-main }}
+        CHECKOUT_DEPTH: ${{ inputs.depth }}
+        CHECKOUT_SPARSE: ${{ inputs.sparse }}
+        CHECKOUT_HYDRATE: ${{ inputs.hydrate }}
+        CHECKOUT_HYDRATE_MERGE_BASE: ${{ inputs.hydrate-merge-base }}
+        CHECKOUT_HYDRATE_DIFF: ${{ inputs.hydrate-diff }}
+        CHECKOUT_LOCATION: ${{ inputs.location }}
+        CHECKOUT_BUDGET: ${{ inputs.budget-seconds }}
+        CHECKOUT_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/checkout.sh"
