@@ -1,23 +1,29 @@
 #!/usr/bin/env node
-// Pin drift: fail when the consumer's pinned ci SHA is more than MAX_AGE_H behind
-// the newest commit that touched canon/ or guards/. Unknown evidence fails the check.
+// Pin drift: warn when the consumer pin is behind canon/guards on ci main.
+// Hard fail is reserved for bump-bot health (pin-bump-health.mjs), not age alone.
 import { fileURLToPath } from 'node:url';
 
+export const WARN_AGE_H = 24;
+/** @deprecated Age alone no longer fails consumer CI; kept for alerts and docs. */
 export const MAX_AGE_H = 72;
 
 export function evaluate(pinned, commits, now = Date.now(), ahead = null) {
   // commits: newest-first list of {sha, date} touching canon/guards on main.
   // ahead: SHAs on main the pin does not contain (compare pin...main), or null when unknown.
-  // With it, a pin on a commit that touched neither canon nor guards (main's HEAD, say) is current;
-  // without it, a pin is only found when it is itself one of those commits.
   const idx = commits.findIndex((c) => c.sha === pinned);
   const unpulled = ahead ? commits.filter((c) => ahead.has(c.sha)) : idx < 0 ? commits : commits.slice(0, idx);
-  if (!unpulled.length) return { ok: true };
+  if (!unpulled.length) return { ok: true, level: 'ok' };
   const oldest = unpulled[unpulled.length - 1];
   const ageH = (now - Date.parse(oldest.date)) / 3600_000;
-  return ageH > MAX_AGE_H
-    ? { ok: false, reason: `pin ${String(pinned).slice(0, 8)} is ${unpulled.length} canon/guard commit(s) behind; oldest unpulled is ${ageH.toFixed(0)}h old (limit ${MAX_AGE_H}h)` }
-    : { ok: true };
+  const reason = `pin ${String(pinned).slice(0, 8)} is ${unpulled.length} canon/guard commit(s) behind; oldest unpulled is ${ageH.toFixed(0)}h old`;
+  return {
+    ok: false,
+    level: 'warn',
+    reason,
+    ageH,
+    warnAge: ageH > WARN_AGE_H,
+    unpulledCount: unpulled.length,
+  };
 }
 
 async function api(path) {
@@ -37,7 +43,7 @@ export async function verifyPin(pinned, readApi = api) {
       cmp.ahead_by !== cmp.commits.length || cmp.commits.some((c) => !isSha(c.sha))) {
     throw new Error('GitHub did not provide a complete comparison from the pin to main');
   }
-  if (!cmp.commits.length) return { ok: true };
+  if (!cmp.commits.length) return { ok: true, level: 'ok' };
   const seen = new Map();
   const histories = await Promise.all(['canon', 'guards', '.github/workflows/company-guards.yml'].map(
     (path) => readApi(`commits?sha=${main}&path=${encodeURIComponent(path)}&per_page=100`),
@@ -49,8 +55,6 @@ export async function verifyPin(pinned, readApi = api) {
     for (const c of history) seen.set(c.sha, { sha: c.sha, date: c.commit.committer.date });
   }
   const ahead = new Set(cmp.commits.map((c) => c.sha));
-  // Every path history must reach a commit the pin already contains, unless
-  // GitHub returned a full final page for that path.
   for (const history of histories) {
     if (history.length === 100 && history.every((c) => ahead.has(c.sha))) {
       throw new Error('GitHub returned an incomplete policy history');
@@ -62,17 +66,32 @@ export async function verifyPin(pinned, readApi = api) {
 
 const isSha = (sha) => typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha);
 
-async function main() {
-  const pinned = process.env.CI_PIN;
-  if (!isSha(pinned)) { console.error('pin-drift: CI_PIN must be a full commit SHA'); process.exitCode = 2; return; }
+/** @returns {Promise<number>} exit code: 0 ok, 3 warn (behind), 2 unknown evidence */
+export async function runPinDriftCli(pinned = process.env.CI_PIN) {
+  if (!isSha(pinned)) {
+    console.error('pin-drift: CI_PIN must be a full commit SHA');
+    return 2;
+  }
   try {
     const r = await verifyPin(pinned);
-    if (!r.ok) { console.error(`pin-drift: ${r.reason}`); process.exit(1); }
-    console.log('pin-drift: ok');
+    if (r.ok) {
+      console.log('pin-drift: ok');
+      return 0;
+    }
+    if (r.level === 'warn') {
+      console.warn(`pin-drift: warning: ${r.reason}`);
+      return 3;
+    }
+    console.error(`pin-drift: ${r.reason}`);
+    return 1;
   } catch (e) {
     console.error(`pin-drift could not be evaluated: ${e.message}`);
-    process.exitCode = 2;
+    return 2;
   }
+}
+
+async function main() {
+  process.exitCode = await runPinDriftCli();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

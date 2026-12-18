@@ -7,6 +7,8 @@ import { measure, compare } from '../guards/size.mjs';
 import { evaluate, verifyPin } from '../guards/drift.mjs';
 import { classify, collect } from '../scripts/resource-drift.mjs';
 
+const assertWarn = (r) => { assert.equal(r.ok, false); assert.equal(r.level, 'warn'); };
+
 const al = JSON.parse(readFileSync(new URL('../canon/mention-allowlist.json', import.meta.url)));
 const reg = JSON.parse(readFileSync(new URL('../canon/resources.json', import.meta.url)));
 
@@ -51,20 +53,20 @@ test('size: new over-limit fails, growth fails, shrink ok', () => {
   assert.equal(compare(cur, { 'a.ts': 600, 'b.ts': 700 }).length, 0);
   assert.equal(compare(cur, { 'a.ts': 500, 'b.ts': 700 }).length, 1);
 });
-test('drift: within grace ok, stale fails', () => {
+test('drift: behind pin warns instead of failing on age alone', () => {
   const now = Date.parse('2026-10-29T00:00:00Z');
   const c = [{ sha: 'n', date: '2026-10-28T00:00:00Z' }, { sha: 'p', date: '2026-10-01T00:00:00Z' }];
   assert.equal(evaluate('n', c, now).ok, true);
-  assert.equal(evaluate('p', c, now).ok, true);
-  assert.equal(evaluate('p', c, Date.parse('2026-11-05T00:00:00Z')).ok, false);
+  assertWarn(evaluate('p', c, now));
+  assertWarn(evaluate('p', c, Date.parse('2026-11-05T00:00:00Z')));
 });
 test('drift: a pin past the newest canon/guard commit is current, not 30 behind', () => {
   const c = [{ sha: 'g2', date: '2026-10-20T00:00:00Z' }, { sha: 'g1', date: '2026-10-10T00:00:00Z' }];
   const now = Date.parse('2026-11-14T00:00:00Z');
-  assert.equal(evaluate('head', c, now).ok, false); // path-only reading: the pin is not among those commits
-  assert.equal(evaluate('head', c, now, new Set()).ok, true); // pin is main's HEAD: nothing ahead of it
-  assert.equal(evaluate('mid', c, now, new Set(['g2', 'x'])).ok, false); // g2 is still unpulled and stale
-  assert.equal(evaluate('mid', c, Date.parse('2026-10-21T00:00:00Z'), new Set(['g2'])).ok, true); // within grace
+  assertWarn(evaluate('head', c, now));
+  assert.equal(evaluate('head', c, now, new Set()).ok, true);
+  assertWarn(evaluate('mid', c, now, new Set(['g2', 'x'])));
+  assertWarn(evaluate('mid', c, Date.parse('2026-10-21T00:00:00Z'), new Set(['g2'])));
 });
 
 test('drift requires complete evidence before marking a pin current', async () => {
@@ -80,7 +82,7 @@ test('drift requires complete evidence before marking a pin current', async () =
   assert.deepEqual(await verifyPin(pin, async (path) => {
     if (path === 'commits/main') return { sha: next };
     return path.startsWith('compare/') ? compare : [];
-  }), { ok: true });
+  }), { ok: true, level: 'ok' });
 });
 test('drift scan: flags unregistered, duplicate, orphaned', () => {
   // Fixture: do not bind this unit test to live resources.json rows (e.g. "web"
