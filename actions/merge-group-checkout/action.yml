@@ -1,5 +1,5 @@
 name: Bounded merge-group checkout
-description: Fetch exact queue inputs once and retry materializing their Git objects within a shared deadline.
+description: Fetch exact queue inputs once and retry Git transport failures within a shared deadline; exhaustion exits 75 (infra).
 inputs:
   ref:
     description: Exact commit SHA to check out, or main for trusted tools.
@@ -32,8 +32,8 @@ inputs:
     description: Use the empty hosted workspace or a new runner-temp directory.
     default: workspace
   budget-seconds:
-    description: Total time for Git network attempts, including backoff (15–90).
-    default: '50'
+    description: Total time for Git network attempts, including backoff (15–900). Long enough to ride out a GitHub blip.
+    default: '480'
 outputs:
   path:
     description: Absolute checkout path.

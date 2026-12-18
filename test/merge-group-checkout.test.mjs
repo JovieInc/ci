@@ -67,8 +67,12 @@ if [[ -n "$kind" ]]; then
     echo 'fatal: could not fetch requested blob from promisor remote' >&2
     exit 128
   fi
-  if [[ "$kind" == metadata && "$FAIL_METADATA" == once && "$count" == 0 ]]; then
-    echo 'fatal: Failed to connect to example.invalid port 443' >&2
+  if [[ "$kind" == metadata && ( "$FAIL_METADATA" == always || "$FAIL_METADATA" == once && "$count" == 0 ) ]]; then
+    echo 'fatal: unable to access: Failed to connect to github.com port 443 after 11 ms' >&2
+    exit 128
+  fi
+  if [[ "$kind" == metadata && "$FAIL_METADATA" == ref ]]; then
+    echo "fatal: remote error: upload-pack: not our ref" >&2
     exit 128
   fi
 fi
@@ -120,22 +124,22 @@ test('metadata and object packs recover independently, with an offline worktree'
   assert.match(readFileSync(f.output, 'utf8'), new RegExp(`sha=${f.head}`));
 });
 
-test('persistent selected-object failure fails closed without touching the worktree', t => {
+test('persistent selected-object failure ends as a named infra failure (exit 75) without touching the worktree', t => {
   const f = fixture(t);
   const result = f.run({ FAIL_OBJECTS: 'always' });
-  assert.equal(result.status, 128, result.stdout + result.stderr);
-  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\nobjects\nobjects\nobjects\nobjects\n');
+  assert.equal(result.status, 75, result.stdout + result.stderr);
+  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\n' + 'objects\n'.repeat(5));
   assert.equal(readFileSync(f.output, 'utf8'), '');
-  assert.match(result.stderr, /selected-blobs failed after 4 attempt/);
+  assert.match(result.stderr, /Infra failure \(exit 75\).*selected-blobs still failing after 5 attempt/);
 });
 
 test('persistent sparse materialization failure fails closed without writing a receipt', t => {
   const f = fixture(t);
   const result = f.run({ CHECKOUT_SPARSE: '/guard.mjs', FAIL_CHECKOUT: 'always' });
-  assert.equal(result.status, 128, result.stdout + result.stderr);
-  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\ncheckout\ncheckout\ncheckout\ncheckout\n');
+  assert.equal(result.status, 75, result.stdout + result.stderr);
+  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\n' + 'checkout\n'.repeat(5));
   assert.equal(readFileSync(f.output, 'utf8'), '');
-  assert.match(result.stderr, /worktree failed after 4 attempt/);
+  assert.match(result.stderr, /worktree still failing after 5 attempt/);
 });
 
 test('trusted sparse checkout exposes no candidate code and hydrates exact comparison inputs', t => {
@@ -174,6 +178,32 @@ test('coalesced history prehydrates the protected merge base and preserves offli
   assert.equal(f.git(f.workspace, '--no-lazy-fetch', 'show', `${f.main}:payload.yml`), 'protected policy input');
   assert.equal(f.git(f.workspace, '--no-lazy-fetch', ...args), expected);
   assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\nobjects\ncheckout\n');
+});
+
+test('a connect outage retries with backoff for the whole default budget, then exits 75', t => {
+  const f = fixture(t);
+  const result = f.run({ FAIL_METADATA: 'always', CHECKOUT_BUDGET: '480' });
+  assert.equal(result.status, 75, result.stdout + result.stderr);
+  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\n'.repeat(12));
+  assert.match(result.stderr, /retrying in 60s/);
+  assert.equal(readFileSync(f.output, 'utf8'), '');
+});
+
+test('a non-transport Git error fails fast with its own status and no retry', t => {
+  const f = fixture(t);
+  const result = f.run({ FAIL_METADATA: 'ref' });
+  assert.equal(result.status, 128, result.stdout + result.stderr);
+  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\n');
+  assert.match(result.stderr, /non-transport error on attempt 1; not retrying/);
+});
+
+test('budgets outside 15-900 seconds are rejected before any network operation', t => {
+  const f = fixture(t);
+  for (const budget of ['14', '901', '1000', '05']) {
+    const result = f.run({ CHECKOUT_BUDGET: budget });
+    assert.notEqual(result.status, 0, budget);
+    assert.equal(readFileSync(f.calls, 'utf8'), '', budget);
+  }
 });
 
 test('invalid candidate ref is rejected before any network operation', t => {

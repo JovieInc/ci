@@ -1,7 +1,7 @@
 name: Company Guards Self
 on:
   pull_request:
-    paths: ['canon/**', 'guards/**', 'certify/**', 'templates/public-app/**', 'actions/setup-github-cli/**', 'actions/setup-node-pnpm/**', 'actions/asc-api-key/**', 'actions/merge-group-checkout/**', 'scripts/patched-dependency-update.mjs', 'scripts/patch-qualification.mjs', 'scripts/patch-qualification-evidence.mjs', 'scripts/package-archive.mjs', 'scripts/pnpm-resolution-security.mjs', 'scripts/registry-egress-guard.mjs', 'scripts/resource-drift.mjs', 'scripts/tooling-drift.mjs', 'scripts/public-app-scan.mjs', 'scripts/doctrine-loop.mjs', 'lib/preflight.mjs', 'lib/tim-ask.mjs', 'evals/**', 'test/**', '.github/workflows/**']
+    paths: ['canon/**', 'guards/**', 'certify/**', 'templates/public-app/**', 'actions/setup-github-cli/**', 'actions/setup-node-pnpm/**', 'actions/asc-api-key/**', 'actions/merge-group-checkout/**', 'actions/git-retry/**', 'scripts/patched-dependency-update.mjs', 'scripts/patch-qualification.mjs', 'scripts/patch-qualification-evidence.mjs', 'scripts/package-archive.mjs', 'scripts/pnpm-resolution-security.mjs', 'scripts/registry-egress-guard.mjs', 'scripts/resource-drift.mjs', 'scripts/tooling-drift.mjs', 'scripts/public-app-scan.mjs', 'scripts/doctrine-loop.mjs', 'lib/preflight.mjs', 'lib/tim-ask.mjs', 'evals/**', 'test/**', '.github/workflows/**']
   push:
     branches: [main]
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - run: node --experimental-test-coverage --test-coverage-include='certify/**' --test-coverage-lines=95 --test-coverage-branches=80 --test test/ci-shard-contract.test.mjs test/company-guards.test.mjs test/baseline-integrity.test.mjs test/tracker-registry.test.mjs test/public-app-certification.test.mjs test/certify/commands.test.mjs test/certify/inventory.test.mjs test/certify/outcome-verifier.test.mjs test/certify/privacy.test.mjs test/certify/receipt.test.mjs test/certify/voice.test.mjs test/certify/walk.test.mjs test/certify/judge.test.mjs test/certify/buyer.test.mjs test/certify/gate.test.mjs test/size-scope.test.mjs test/size-file-list.test.mjs test/agent-budget.test.mjs test/handoff.test.mjs test/model-pin.test.mjs test/dependabot-declare.test.mjs test/type-registry.test.mjs
       - run: node --test test/placement.test.mjs test/doctrine-loop.test.mjs test/open-standards.test.mjs test/allocation-audit.test.mjs
       - run: node --test test/preflight.test.mjs test/tim-ask.test.mjs
-      - run: node --test test/merge-group-checkout.test.mjs
+      - run: node --test test/merge-group-checkout.test.mjs test/git-retry.test.mjs
       - name: Qualify selective checkout over GitHub HTTPS
         id: queue-checkout
         uses: ./actions/merge-group-checkout
@@ -54,6 +54,23 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
           git show "$EXPECTED_BASE:AGENTS.md" >/dev/null
           test -f AGENTS.md
+          ! git config --local --name-only --get-regexp '^http\..*\.extraheader$'
+      - name: Qualify retried fetch over GitHub HTTPS
+        uses: ./actions/git-retry
+        with:
+          working-directory: ${{ steps.queue-checkout.outputs.path }}
+          stage: fetch-main
+          args: |
+            fetch
+            --no-tags
+            --filter=blob:none
+            --depth=1
+            origin
+            +refs/heads/main:refs/remotes/origin/main
+      - name: Verify the retried fetch persisted no credentials
+        working-directory: ${{ steps.queue-checkout.outputs.path }}
+        run: |
+          git rev-parse --verify refs/remotes/origin/main
           ! git config --local --name-only --get-regexp '^http\..*\.extraheader$'
       - name: Qualify update policy and lockfile behavior
         run: node --test test/auto-update.test.mjs test/lockfile-majors.test.mjs test/stable-npm.test.mjs test/patched-dependency-update.test.mjs test/patch-qualification.test.mjs

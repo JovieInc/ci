@@ -28,6 +28,13 @@ their build commands, tests, required checks, deployment and rollback.
   action. Managed setup can run
   `bash actions/setup-github-cli/install.sh <bin-directory>` from the same pinned
   checkout and put that directory first on PATH.
+- `actions/merge-group-checkout`, `actions/git-retry`: the one Git transport path for
+  merge_group jobs. Connect, 5xx/429, RPC/EOF, promisor and timeout failures retry with
+  exponential backoff for up to `budget-seconds` (default 480); other Git errors fail fast
+  with their own status; an exhausted budget exits 75 with an `Infra failure (exit 75)`
+  annotation so queue policy treats it as infrastructure, not code. `git-retry` wraps a
+  single `git` command (fetch, or one that may lazy-fetch blobs). Tests in
+  `test/merge-group-checkout.test.mjs` and `test/git-retry.test.mjs`.
 - `scripts/repository_docs.py`: offline manifest projection and pinned shared-file
   parity. See [documentation parity](docs/DOCUMENTATION-PARITY.md) for tests,
   scope, update procedure, shadow qualification and rollback.

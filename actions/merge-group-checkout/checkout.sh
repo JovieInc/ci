@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# shellcheck source=git-transport.sh
+source "$(dirname "${BASH_SOURCE[0]}")/git-transport.sh"
 
 sha_pattern='^[a-f0-9]{40}$'
 main=refs/remotes/origin/main
@@ -12,7 +14,8 @@ budget=$CHECKOUT_BUDGET
 [[ "$head" =~ $sha_pattern && ( "$ref" == main || "$head" == "$ref" ) ]]
 [[ -z "$base" || "$base" =~ $sha_pattern ]]
 [[ "$depth" =~ ^(0|[1-9][0-9]?)$ ]]
-[[ "$budget" =~ ^[1-9][0-9]$ ]] && (( budget >= 15 && budget <= 90 ))
+[[ "$budget" =~ ^[1-9][0-9]{1,2}$ ]]
+(( budget >= 15 && budget <= 900 ))
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
 case "$CHECKOUT_LOCATION" in
   workspace)
@@ -29,17 +32,12 @@ case "$CHECKOUT_LOCATION" in
   *) exit 1 ;;
 esac
 
-export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_LFS_SKIP_SMUDGE=1
+export GIT_LFS_SKIP_SMUDGE=1
 export GIT_TRACE_CURL=0 GIT_CURL_VERBOSE=0 GIT_NO_REPLACE_OBJECTS=1
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null
-if [[ -n "${CHECKOUT_TOKEN:-}" ]]; then
-  auth=$(printf 'x-access-token:%s' "$CHECKOUT_TOKEN" | base64 | tr -d '\n')
-  echo "::add-mask::$auth"
-  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_1="http.${GITHUB_SERVER_URL}/.extraheader"
-  export GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth"
-fi
-unset CHECKOUT_TOKEN auth
+git_transport_auth "${CHECKOUT_TOKEN:-}"
+unset CHECKOUT_TOKEN
 
 git init --quiet
 git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
@@ -49,29 +47,6 @@ git config gc.auto 0
 git config maintenance.auto false
 
 SECONDS=0
-retry_git() {
-  local stage=$1 input=$2 delay remaining limit status=1 attempt=0
-  shift 2
-  for delay in 0 5 12 18; do
-    remaining=$((budget - SECONDS - 2))
-    (( remaining > delay )) || break
-    if (( delay )); then sleep "$delay"; fi
-    limit=$((budget - SECONDS - 2))
-    (( limit > 0 )) || break
-    if (( limit > budget / 2 )); then limit=$((budget / 2)); fi
-    attempt=$((attempt + 1))
-    if timeout --kill-after=1s "${limit}s" git "$@" < "$input"; then
-      echo "[queue-checkout] $stage succeeded on attempt $attempt" >&2
-      return 0
-    else
-      status=$?
-      echo "::warning::[queue-checkout] $stage attempt $attempt exited $status." >&2
-    fi
-  done
-  echo "::error::[queue-checkout] $stage failed after $attempt attempt(s); refusing to validate incomplete inputs." >&2
-  return "$status"
-}
-
 refs=()
 refs+=("$head")
 if [[ -n "$base" && "$base" != "$head" ]]; then refs+=("$base"); fi
