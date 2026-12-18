@@ -43,7 +43,7 @@ test('prune decision: delete only when the model is good without the rule', () =
 test('prune with a stub model: a model that only knows the answer with the doctrine keeps the rule', () => {
   const ask = (p) => {
     const scenario = p.split('Scenario: ')[1];
-    if (!p.includes('Company placement doctrine')) return 'branch: new-repo';
+    if (!p.includes('Company doctrine:')) return 'branch: new-repo';
     if (scenario.includes('Capy watchdog: when')) return 'branch: module-in-owner';
     return 'branch: ask-fleet';
   };
@@ -56,4 +56,22 @@ test('plan: model release re-tests every rule; retro batch flags classes no rule
   const p = plan({ event: 'retro-batch', classes: ['non-convergent-loop'] });
   assert.match(p, /New class `non-convergent-loop` has no rule/);
   assert.match(plan({ event: 'retro-batch', classes: [] }), /Nothing due/);
+});
+
+test('every rule eval is at 100% first try and caught', async () => {
+  for (const r of reg.rules) {
+    const out = await evalRule(r.id);
+    assert.equal(out.firstTry.rate, 1, `${r.id} ${JSON.stringify(out.misses)}`);
+    assert.equal(out.caught.rate, 1, r.id);
+  }
+});
+test('new events re-run only the rules that list them', () => {
+  const p = plan({ event: 'spend-changed', subject: 'Codex sub ends' });
+  assert.match(p, /allocation-audit/);
+  assert.doesNotMatch(p, /`placement`/);
+  assert.match(plan({ event: 'standard-released', subject: 'X' }), /open-standards/);
+  assert.throws(() => plan({ event: 'nightly' }), /unknown event/);
+});
+test('parseBranch reads other answer keys', () => {
+  assert.equal(parseBranch('verdict: build-on', 'verdict'), 'build-on');
 });

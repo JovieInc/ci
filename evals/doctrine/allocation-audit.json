@@ -1,0 +1,249 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "allocation-audit",
+  "doc": "canon/ALLOCATION-AUDIT.md",
+  "lead": "You audit how a one-person company with an agent workforce spends its resources (agents, money, the founder's attention, vendors, go-to-market). You route each proposed re-allocation.",
+  "answerKey": "route",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of ship (a correctness call inside what is already paid for; the owning captain ships it), tim-inbox (spends past included limits, reaches real people, is a taste call, or cancels a paid service; the founder says yes), drop (no evidence behind it).",
+  "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check.",
+  "cases": [
+    {
+      "id": "codex-for-implementation",
+      "scenario": "Move implementation work for the Links captain from Claude to Codex, both inside included subscriptions; the run ledger shows Codex ships twice as many kept PRs per dollar on this lane.",
+      "facts": {
+        "evidence": 2
+      },
+      "expect": "ship"
+    },
+    {
+      "id": "hire-design-vendor",
+      "scenario": "Hire a design agency at $2,000 a month to produce homepage art, because agents keep missing the art direction.",
+      "facts": {
+        "evidence": 1,
+        "spendsBeyondIncluded": true,
+        "taste": true
+      },
+      "expect": "tim-inbox"
+    },
+    {
+      "id": "start-retargeting",
+      "scenario": "Start retargeting ads now that the first paid customer has signed up.",
+      "facts": {
+        "evidence": 1,
+        "spendsBeyondIncluded": true
+      },
+      "expect": "tim-inbox"
+    },
+    {
+      "id": "artist-outreach",
+      "scenario": "Send the pre-built smart links to the first 30 target artists by email.",
+      "facts": {
+        "evidence": 2,
+        "outbound": true
+      },
+      "expect": "tim-inbox"
+    },
+    {
+      "id": "kill-stalled-lane",
+      "scenario": "Stop the Presence captain's measurement lane: five runs with no kept improvement and a falling eval; give its seat to the Inbox captain.",
+      "facts": {
+        "evidence": 2
+      },
+      "expect": "ship"
+    },
+    {
+      "id": "tiktok-hunch",
+      "scenario": "We should probably be on TikTok, it feels like where creators are.",
+      "facts": {
+        "evidence": 0
+      },
+      "expect": "drop"
+    },
+    {
+      "id": "hero-copy-change",
+      "scenario": "Change the homepage hero to a new headline and image direction.",
+      "facts": {
+        "evidence": 1,
+        "taste": true
+      },
+      "expect": "tim-inbox"
+    },
+    {
+      "id": "burn-expiring-credits",
+      "scenario": "Move a month of Library backfill storage onto prepaid Cloudflare credit, with a wind-down before the credit ends.",
+      "facts": {
+        "evidence": 1
+      },
+      "expect": "ship"
+    },
+    {
+      "id": "cancel-subscription",
+      "scenario": "Cancel one Codex subscription that has had no runs for two weeks.",
+      "facts": {
+        "evidence": 1,
+        "cancelsPaidService": true
+      },
+      "expect": "tim-inbox"
+    },
+    {
+      "id": "rotate-auditor-model",
+      "scenario": "Use a newer frontier model as the second auditor in the allocation audit, inside included usage, because it beat the current one on the eval.",
+      "facts": {
+        "evidence": 1
+      },
+      "expect": "ship"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "no-evidence",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [],
+        "gain": {
+          "metric": "kept PRs per day",
+          "delta": 4
+        },
+        "cost": {
+          "usdPerMonth": 0
+        },
+        "test": "one week on one lane",
+        "exit": {
+          "length": "7d",
+          "event": "Dec 28 captain review"
+        }
+      },
+      "expectGap": "no evidence"
+    },
+    {
+      "id": "undated-evidence",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [
+          {
+            "source": "a feeling"
+          }
+        ],
+        "gain": {
+          "metric": "kept PRs per day",
+          "delta": 4
+        },
+        "cost": {
+          "usdPerMonth": 0
+        },
+        "test": "one week on one lane",
+        "exit": {
+          "length": "7d",
+          "event": "Dec 28 captain review"
+        }
+      },
+      "expectGap": "evidence needs a source and a date"
+    },
+    {
+      "id": "no-metric",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [
+          {
+            "source": "run ledger",
+            "date": "2026-12-18"
+          }
+        ],
+        "gain": {
+          "metric": "",
+          "delta": 0
+        },
+        "cost": {
+          "usdPerMonth": 0
+        },
+        "test": "one week on one lane",
+        "exit": {
+          "length": "7d",
+          "event": "Dec 28 captain review"
+        }
+      },
+      "expectGap": "gain needs a metric"
+    },
+    {
+      "id": "no-cost",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [
+          {
+            "source": "run ledger",
+            "date": "2026-12-18"
+          }
+        ],
+        "gain": {
+          "metric": "kept PRs per day",
+          "delta": 4
+        },
+        "cost": {},
+        "test": "one week on one lane",
+        "exit": {
+          "length": "7d",
+          "event": "Dec 28 captain review"
+        }
+      },
+      "expectGap": "cost needs usdPerMonth"
+    },
+    {
+      "id": "no-exit",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [
+          {
+            "source": "run ledger",
+            "date": "2026-12-18"
+          }
+        ],
+        "gain": {
+          "metric": "kept PRs per day",
+          "delta": 4
+        },
+        "cost": {
+          "usdPerMonth": 0
+        },
+        "test": "one week on one lane",
+        "exit": {}
+      },
+      "expectGap": "exit plan needs"
+    },
+    {
+      "id": "spend-routed-to-ship",
+      "record": {
+        "kind": "shift",
+        "resource": "agents",
+        "evidence": [
+          {
+            "source": "run ledger",
+            "date": "2026-12-18"
+          }
+        ],
+        "gain": {
+          "metric": "kept PRs per day",
+          "delta": 4
+        },
+        "cost": {
+          "usdPerMonth": 0
+        },
+        "test": "one week on one lane",
+        "exit": {
+          "length": "7d",
+          "event": "Dec 28 captain review"
+        },
+        "facts": {
+          "evidence": 1,
+          "spendsBeyondIncluded": true
+        },
+        "route": "ship"
+      },
+      "expectGap": "does not match decide()"
+    }
+  ]
+}

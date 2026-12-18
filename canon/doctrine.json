@@ -1,19 +1,69 @@
 {
   "schema": "company-doctrine/v1",
   "rule": "canon/DOCTRINE-LOOP.md",
-  "note": "Rules under the doctrine loop. Each rule names its doc, the side it improves (generation: what agents are given before they write; constraint: what catches a miss), the failure classes it answers, its eval and its guard. scripts/doctrine-loop.mjs validate checks this file; results of eval and prune runs are data and go to the runtime store or the loop issue, never here.",
-  "events": ["model-released", "retro-batch"],
-  "pruneRule": { "deleteWhenWithoutAtLeast": 0.95, "rewriteMargin": 0.02, "minCases": 8 },
+  "note": "Rules under the doctrine loop. Each rule names its doc, the side it improves (generation: what agents are given before they write; constraint: what catches a miss), the failure classes it answers, its eval and its guard. scripts/doctrine-loop.mjs validate checks this file; results of eval and prune runs are data and go to the runtime store or the loop issue, never here. A rule's events list says which other events re-run it; onEvent says what the run produces.",
+  "events": [
+    "model-released",
+    "retro-batch",
+    "standard-released",
+    "spend-changed",
+    "gate-changed",
+    "competitor-registered"
+  ],
+  "pruneRule": {
+    "deleteWhenWithoutAtLeast": 0.95,
+    "rewriteMargin": 0.02,
+    "minCases": 8
+  },
   "rules": [
     {
       "id": "placement",
       "doc": "canon/PLACEMENT.md",
       "side": "generation",
-      "classes": ["workflow-dependency-skew", "hot-shared-registry", "late-policy-check", "unplaced-tool"],
+      "classes": [
+        "workflow-dependency-skew",
+        "hot-shared-registry",
+        "late-policy-check",
+        "unplaced-tool"
+      ],
       "eval": "evals/doctrine/placement.json",
       "decider": "guards/plugins/placement.mjs#decide",
       "guard": "placement",
       "owner": "Fleet"
+    },
+    {
+      "id": "open-standards",
+      "doc": "canon/OPEN-STANDARDS.md",
+      "side": "generation",
+      "classes": [
+        "protocol-divergence"
+      ],
+      "eval": "evals/doctrine/open-standards.json",
+      "decider": "scripts/open-standards.mjs#decide",
+      "owner": "Fleet",
+      "events": [
+        "standard-released"
+      ],
+      "onEvent": "add or update the entry in canon/open-standards.json (labs with evidence), run `node scripts/open-standards.mjs list`, and file a captain=<owner> issue for each interface in that area that now contradicts an adopted standard"
+    },
+    {
+      "id": "allocation-audit",
+      "doc": "canon/ALLOCATION-AUDIT.md",
+      "side": "generation",
+      "classes": [
+        "misallocated-resources",
+        "stale-bet"
+      ],
+      "eval": "evals/doctrine/allocation-audit.json",
+      "decider": "scripts/allocation-audit.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "spend-changed",
+        "gate-changed",
+        "competitor-registered",
+        "standard-released"
+      ],
+      "onEvent": "Strategy captain runs the audit (canon/ALLOCATION-AUDIT.md): at most 5 ranked re-allocation calls with evidence; ship calls go to the owning captain, tim-inbox calls go to Tim's Ovie inbox"
     }
   ]
 }

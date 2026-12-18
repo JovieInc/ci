@@ -22,8 +22,13 @@ newer model no longer needs.
 | --- | --- | --- |
 | `model-released` | the model-map bump (Jovie `ops/registry/capacity.json` `modelFamilies` moves a family's latest) | re-tests every rule on the new model, with and without the rule |
 | `retro-batch` | a merged postmortem, a batch of agent run retros, or a failure-class count crossing its threshold | groups the new failures by class, re-tests the rules that cover them, and opens a proposal for each class no rule covers |
+| `standard-released` | a new open standard, or a second frontier lab adopting one | runs `open-standards` (update the registry, file issues for interfaces that now contradict it) and the allocation audit |
+| `spend-changed` | a cost line crosses its budget, a credit nears expiry, a subscription starts or ends | runs the allocation audit (`canon/ALLOCATION-AUDIT.md`) |
+| `gate-changed` | a metric gate passes or fails | runs the allocation audit |
+| `competitor-registered` | an entry or observation lands in the competitor registry | runs the allocation audit |
 
-Both arrive as `repository_dispatch` on JovieInc/ci. `workflow_dispatch` runs the
+A rule's `events` in `canon/doctrine.json` say which of the last four re-run it.
+All arrive as `repository_dispatch` on JovieInc/ci. `workflow_dispatch` runs the
 same job by hand. The job validates the registry, runs every deterministic eval
 and opens or updates one `doctrine-loop` issue with the work packet
 (`node scripts/doctrine-loop.mjs plan`). The issue is the queue; Capy captains or
@@ -103,3 +108,8 @@ no id fits.
 - `serial-layer-discovery`: one-fix-per-PR chases and PRs used as measurement.
 - `late-policy-check`: brand, secret or privacy checks that fire after the work.
 - `unplaced-tool`: no contract for where a new tool, service or repo lives.
+- `protocol-divergence`: our own protocol or format where an open standard that
+  frontier labs agree on already covers the job.
+- `misallocated-resources`: agents, money, Tim's attention, vendors or
+  go-to-market effort spent where another use returns more.
+- `stale-bet`: a bet that kept running after its evidence or gate moved.

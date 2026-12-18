@@ -60,6 +60,13 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   package or repo lives, the new-repo starter checklist, and event-driven by
   default. Checked by the `placement` guard.
 
+- Open standards: `canon/OPEN-STANDARDS.md` (applies in full). Where 2+ frontier
+  labs back an open standard for agent-facing work (MCP, MCP Apps, Agent Skills,
+  AGENTS.md, A2A, ...), build on it and never ship a protocol that contradicts or
+  supersedes it without a recorded need. Pre-flight: `node scripts/open-standards.mjs check --area <area>`.
+- Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
+  captain audits where agents, money, Tim's attention, vendors and go-to-market
+  effort go, on events, and outputs at most five ranked calls with evidence.
 - Doctrine loop: `canon/DOCTRINE-LOOP.md` (applies in full). On every new model
   and every retro batch, one eval-backed change per failure class (generation
   or constraint), and rules a newer model no longer needs are pruned.

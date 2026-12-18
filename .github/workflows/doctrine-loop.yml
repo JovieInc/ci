@@ -5,21 +5,24 @@
 #   each class gets one generation- or constraint-side change proposal.
 # - pull_request/push on doctrine files: the registry validates and every rule's eval must
 #   stay at 100% first-try and 100% caught before the change merges.
+# - repository_dispatch standard-released / spend-changed / gate-changed / competitor-registered:
+#   re-runs the rules that list the event (open-standards, allocation-audit).
 # On a dispatch the plan opens or updates one issue labeled doctrine-loop.
 name: Doctrine Loop
 on:
   repository_dispatch:
-    types: [model-released, retro-batch]
+    types: [model-released, retro-batch, standard-released, spend-changed, gate-changed, competitor-registered]
   workflow_dispatch:
     inputs:
-      event: { description: 'model-released or retro-batch', required: true, default: model-released }
+      event: { description: 'an event in canon/doctrine.json', required: true, default: model-released }
       model: { description: 'model family for model-released (e.g. anthropic:opus)', required: false }
       classes: { description: 'comma-separated failure class ids for retro-batch', required: false }
+      subject: { description: 'what changed (standard, spend line, gate, competitor)', required: false }
   pull_request:
-    paths: ['canon/doctrine.json', 'canon/DOCTRINE-LOOP.md', 'canon/PLACEMENT.md', 'canon/placement.json', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs', '.github/workflows/doctrine-loop.yml']
+    paths: ['canon/doctrine.json', 'canon/DOCTRINE-LOOP.md', 'canon/PLACEMENT.md', 'canon/placement.json', 'canon/OPEN-STANDARDS.md', 'canon/open-standards.json', 'canon/ALLOCATION-AUDIT.md', 'scripts/open-standards.mjs', 'scripts/allocation-audit.mjs', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs', '.github/workflows/doctrine-loop.yml']
   push:
     branches: [main]
-    paths: ['canon/doctrine.json', 'canon/placement.json', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs']
+    paths: ['canon/doctrine.json', 'canon/placement.json', 'canon/open-standards.json', 'scripts/open-standards.mjs', 'scripts/allocation-audit.mjs', 'evals/doctrine/**', 'scripts/doctrine-loop.mjs', 'guards/plugins/placement.mjs']
 concurrency:
   group: doctrine-loop-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
@@ -49,13 +52,15 @@ jobs:
           EVENT: ${{ github.event.action || inputs.event }}
           MODEL: ${{ github.event.client_payload.model || inputs.model }}
           CLASSES: ${{ github.event.client_payload.classes || inputs.classes }}
+          SUBJECT: ${{ github.event.client_payload.subject || inputs.subject }}
         run: |
-          case "$EVENT" in model-released|retro-batch) ;; *) echo "::error::unknown doctrine event: $EVENT"; exit 1;; esac
+          node -e "const e=require('./canon/doctrine.json').events; if(!e.includes(process.env.EVENT)){console.error('::error::unknown doctrine event: '+process.env.EVENT);process.exit(1)}"
           args=(plan --event "$EVENT")
           [ -n "$MODEL" ] && args+=(--model "$MODEL")
           [ -n "$CLASSES" ] && args+=(--classes "$CLASSES")
+          [ -n "$SUBJECT" ] && args+=(--subject "$SUBJECT")
           body=$(node scripts/doctrine-loop.mjs "${args[@]}")
-          title="doctrine-loop: $EVENT${MODEL:+ ($MODEL)}"
+          title="doctrine-loop: $EVENT${MODEL:+ ($MODEL)}${SUBJECT:+: $SUBJECT}"
           gh label create doctrine-loop --color 5319E7 2>/dev/null || true
           existing=$(gh issue list --label doctrine-loop --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
           if [ -n "$existing" ]; then gh issue edit "$existing" --body "$body"; else gh issue create --label doctrine-loop --title "$title" --body "$body"; fi

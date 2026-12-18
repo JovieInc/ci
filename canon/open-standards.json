@@ -1,0 +1,195 @@
+{
+  "schema": "company-open-standards/v1",
+  "rule": "canon/OPEN-STANDARDS.md",
+  "note": "Registry of open standards for agent-facing work. An entry is adopted when at least consensusMin distinct frontier labs author or ship it; contested when rival standards each have one lab; watch otherwise. Entries change by PR (or a standard-released dispatch that opens one), never by a timed scan. Evidence is a public page that shows the lab's role. scripts/open-standards.mjs check --area <area> is the pre-flight.",
+  "consensusMin": 2,
+  "frontierLabs": [
+    "OpenAI",
+    "Anthropic",
+    "Google",
+    "Microsoft",
+    "Meta",
+    "xAI",
+    "Amazon"
+  ],
+  "areas": {
+    "agent-tools": "How agents call our tools and data (the Jovie MCP, Summer tools, Ovie tools).",
+    "agent-ui": "Interactive UI we render inside another agent's chat (cards, approvals, widgets).",
+    "agent-skills": "Packaged instructions and scripts an agent loads to do a task (marketplace plugins, our own skills).",
+    "agent-instructions": "Repo-level instructions for coding agents.",
+    "agent-to-agent": "One agent delegating to or talking with another agent across a boundary.",
+    "agent-commerce": "Agents discovering, carting and checking out a purchase.",
+    "agent-payments": "Payment mandates and authorization an agent carries."
+  },
+  "standards": [
+    {
+      "id": "mcp",
+      "name": "Model Context Protocol",
+      "area": "agent-tools",
+      "status": "adopted",
+      "governance": "Agentic AI Foundation (Linux Foundation), since Dec 2025",
+      "spec": "https://modelcontextprotocol.io",
+      "labs": [
+        {
+          "lab": "Anthropic",
+          "role": "author",
+          "evidence": "https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation"
+        },
+        {
+          "lab": "OpenAI",
+          "role": "adopter",
+          "evidence": "https://openai.com/index/agentic-ai-foundation/"
+        },
+        {
+          "lab": "Google",
+          "role": "adopter",
+          "evidence": "https://axios.com/2026/08/17/a2a-agentic-ai-foundation-open-ai-standards"
+        }
+      ],
+      "buildOn": "Every capability we expose to outside agents is an MCP server (tools, resources, prompts, MCP auth). No private agent RPC, plugin API or tool-call format beside it."
+    },
+    {
+      "id": "mcp-apps",
+      "name": "MCP Apps (interactive UI extension)",
+      "area": "agent-ui",
+      "status": "adopted",
+      "governance": "MCP extension (SEP-1865), Agentic AI Foundation",
+      "spec": "https://github.com/modelcontextprotocol/ext-apps",
+      "labs": [
+        {
+          "lab": "Anthropic",
+          "role": "co-author",
+          "evidence": "https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/"
+        },
+        {
+          "lab": "OpenAI",
+          "role": "co-author",
+          "evidence": "https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/"
+        }
+      ],
+      "buildOn": "Cards, approvals and widgets shown inside Claude, ChatGPT or another host ship as MCP Apps resources. The Ovie/Jovie inbox can render the same resources natively; no Jovie-only widget format for outside hosts."
+    },
+    {
+      "id": "agent-skills",
+      "name": "Agent Skills (SKILL.md)",
+      "area": "agent-skills",
+      "status": "adopted",
+      "governance": "Agentic AI Foundation, since Oct 2026",
+      "spec": "https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation",
+      "labs": [
+        {
+          "lab": "Anthropic",
+          "role": "author",
+          "evidence": "https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation"
+        },
+        {
+          "lab": "OpenAI",
+          "role": "adopter",
+          "evidence": "https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation"
+        }
+      ],
+      "buildOn": "Our skills and marketplace plugins are SKILL.md folders. Eval files sit beside them; no parallel playbook format."
+    },
+    {
+      "id": "agents-md",
+      "name": "AGENTS.md",
+      "area": "agent-instructions",
+      "status": "adopted",
+      "governance": "Agentic AI Foundation founding project, Dec 2025",
+      "spec": "https://agents.md",
+      "labs": [
+        {
+          "lab": "OpenAI",
+          "role": "author",
+          "evidence": "https://openai.com/index/agentic-ai-foundation/"
+        },
+        {
+          "lab": "Google",
+          "role": "adopter",
+          "evidence": "https://www.mintlify.com/agentsmd/agents.md/compatibility/overview"
+        }
+      ],
+      "buildOn": "Repo instructions live in AGENTS.md; tool-specific files (CLAUDE.md and the like) are symlinks to it, never forks."
+    },
+    {
+      "id": "a2a",
+      "name": "Agent2Agent Protocol",
+      "area": "agent-to-agent",
+      "status": "adopted",
+      "governance": "Linux Foundation project from Jun 2025; Agentic AI Foundation from Aug 2026",
+      "spec": "https://a2a-protocol.org",
+      "labs": [
+        {
+          "lab": "Google",
+          "role": "author",
+          "evidence": "https://developers.googleblog.com/en/google-cloud-donates-a2a-to-linux-foundation/"
+        },
+        {
+          "lab": "Microsoft",
+          "role": "adopter",
+          "evidence": "https://linuxfoundation.org/press/linux-foundation-launches-the-agent2agent-protocol-project-to-enable-secure-intelligent-communication-between-ai-agents"
+        },
+        {
+          "lab": "Amazon",
+          "role": "adopter",
+          "evidence": "https://linuxfoundation.org/press/linux-foundation-launches-the-agent2agent-protocol-project-to-enable-secure-intelligent-communication-between-ai-agents"
+        }
+      ],
+      "buildOn": "When our agent hands work to an agent we don't run (a partner, a marketplace agent), speak A2A (agent card, tasks). Inside our own fleet, Linear plus the run ledger stay the bus."
+    },
+    {
+      "id": "acp",
+      "name": "Agentic Commerce Protocol",
+      "area": "agent-commerce",
+      "status": "contested",
+      "governance": "OpenAI and Stripe; AAIF agentic commerce working group discusses it",
+      "spec": null,
+      "labs": [
+        {
+          "lab": "OpenAI",
+          "role": "author",
+          "evidence": "https://aaif.io/blog/how-does-agentic-commerce-work"
+        }
+      ],
+      "rivals": [
+        "ucp"
+      ],
+      "buildOn": "Agent checkout goes through a thin adapter over ACP and UCP, picked per marketplace. No Jovie checkout protocol."
+    },
+    {
+      "id": "ucp",
+      "name": "Universal Commerce Protocol",
+      "area": "agent-commerce",
+      "status": "contested",
+      "governance": "Google and Shopify, with retailers",
+      "spec": null,
+      "labs": [
+        {
+          "lab": "Google",
+          "role": "author",
+          "evidence": "https://aaif.io/blog/how-does-agentic-commerce-work"
+        }
+      ],
+      "rivals": [
+        "acp"
+      ],
+      "buildOn": "As for acp: adapter, never our own protocol."
+    },
+    {
+      "id": "ap2",
+      "name": "Agent Payments Protocol",
+      "area": "agent-payments",
+      "status": "watch",
+      "governance": "Google",
+      "spec": null,
+      "labs": [
+        {
+          "lab": "Google",
+          "role": "author",
+          "evidence": "https://aaif.io/blog/how-does-agentic-commerce-work"
+        }
+      ],
+      "buildOn": "No consensus yet. Pay through the existing wallets (Stripe Link, Shop Pay); don't build a mandate format that would fight AP2."
+    }
+  ]
+}
