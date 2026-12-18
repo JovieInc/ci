@@ -8,7 +8,7 @@
 //                                   needs DOCTRINE_MODEL_CMD (prompt on stdin,
 //                                   answer on stdout). Prints keep, rewrite or
 //                                   delete. No adapter = exit 2, never a pass.
-//   plan  --event <model-released|retro-batch> [--model m] [--classes a,b]
+//   plan  --event <event in canon/doctrine.json> [--model m] [--classes a,b] [--subject s]
 //                                   markdown work packet for the loop issue
 //
 // Receipts print to stdout. They are data: send them to the runtime store or
@@ -49,7 +49,11 @@ export async function validate(reg = loadRegistry()) {
     if ((ev.cases ?? []).length < reg.pruneRule.minCases) errors.push(`${at}: eval has ${ev.cases?.length ?? 0} cases, needs ${reg.pruneRule.minCases}`);
     if (!ev.answerFormat) errors.push(`${at}: eval has no answerFormat for the prune check`);
     for (const c of ev.cases ?? []) if (!c.id || !c.scenario || !c.expect) errors.push(`${at}: case ${c.id ?? '?'} needs id, scenario and expect`);
-    try { await loadDecider(r.decider); } catch (e) { errors.push(`${at}: decider ${r.decider}: ${e.message}`); }
+    try {
+      const { mod } = await loadDecider(r.decider);
+      if (mod.validateRegistry) for (const e of mod.validateRegistry()) errors.push(`${at}: ${e}`);
+    } catch (e) { errors.push(`${at}: decider ${r.decider}: ${e.message}`); }
+    for (const e of r.events ?? []) if (!reg.events.includes(e)) errors.push(`${at}: event ${e} not in events`);
   }
   return errors;
 }
@@ -63,18 +67,19 @@ export async function evalRule(ruleId, reg = loadRegistry()) {
   const { decide, mod } = await loadDecider(r.decider);
   const misses = ev.cases.filter((c) => decide(c.facts ?? {}) !== c.expect).map((c) => ({ id: c.id, got: decide(c.facts ?? {}), expect: c.expect }));
   const reds = ev.redRecords ?? [];
-  const caught = reds.filter((red) => mod.unitGaps(red.unit, red.record, mod.loadPolicy(), '/nonexistent').some((g) => g.includes(red.expectGap)));
+  const gapsOf = (red) => (mod.redGaps ? mod.redGaps(red) : mod.unitGaps(red.unit, red.record, mod.loadPolicy(), '/nonexistent'));
+  const caught = reds.filter((red) => gapsOf(red).some((g) => g.includes(red.expectGap)));
   return { rule: r.id, firstTry: rate(ev.cases.length - misses.length, ev.cases.length), caught: rate(caught.length, reds.length), misses };
 }
 
-export function parseBranch(answer) {
-  const all = [...String(answer).matchAll(/branch:\s*`?([a-z][a-z-]+)`?/gi)];
+export function parseBranch(answer, key = 'branch') {
+  const all = [...String(answer).matchAll(new RegExp(`${key}:\\s*\`?([a-z][a-z-]+)\`?`, 'gi'))];
   return all.length ? all.at(-1)[1].toLowerCase() : null;
 }
 
 export function promptFor(ev, c, doctrine) {
-  const lead = 'You decide where new work lives in a small software company (a public product monorepo, a shared CI repo, private repos, agents such as Summer and Ovie, runtime data stores).';
-  const rules = doctrine ? `\n\nCompany placement doctrine:\n${doctrine}` : '';
+  const lead = ev.lead ?? 'You decide where new work lives in a small software company (a public product monorepo, a shared CI repo, private repos, agents such as Summer and Ovie, runtime data stores).';
+  const rules = doctrine ? `\n\nCompany doctrine:\n${doctrine}` : '';
   return `${lead}${rules}\n\nScenario: ${c.scenario}\n\n${ev.answerFormat}`;
 }
 
@@ -89,7 +94,7 @@ export function prune(ruleId, { model, ask, reg = loadRegistry() }) {
   const ev = read(r.eval);
   const doctrine = readFileSync(join(ROOT, r.doc), 'utf8');
   const score = (doc) => {
-    const fails = ev.cases.filter((c) => parseBranch(ask(promptFor(ev, c, doc))) !== c.expect).map((c) => c.id);
+    const fails = ev.cases.filter((c) => parseBranch(ask(promptFor(ev, c, doc)), ev.answerKey) !== c.expect).map((c) => c.id);
     return { ...rate(ev.cases.length - fails.length, ev.cases.length), fails };
   };
   const withRule = score(doctrine);
@@ -97,12 +102,19 @@ export function prune(ruleId, { model, ask, reg = loadRegistry() }) {
   return { rule: r.id, model, withRule, withoutRule, decision: pruneDecision(withRule, withoutRule, reg.pruneRule) };
 }
 
-export function plan({ event, model, classes = [] }, reg = loadRegistry()) {
-  const due = event === 'model-released' ? reg.rules : reg.rules.filter((r) => r.classes.some((c) => classes.includes(c)));
+export function plan({ event, model, classes = [], subject }, reg = loadRegistry()) {
+  if (!reg.events.includes(event)) throw new Error(`unknown event ${event}; known: ${reg.events.join(', ')}`);
+  const byEvent = reg.rules.filter((r) => (r.events ?? []).includes(event));
+  const due = event === 'model-released' ? reg.rules : event === 'retro-batch' ? reg.rules.filter((r) => r.classes.some((c) => classes.includes(c))) : byEvent;
   const covered = new Set(reg.rules.flatMap((r) => r.classes));
   const uncovered = event === 'retro-batch' ? classes.filter((c) => !covered.has(c)) : [];
-  const lines = [`Doctrine loop: ${event}${model ? ` (${model})` : ''}`, '', 'Every rule below is re-tested; a change ships as a PR with its eval.', ''];
-  for (const r of due) lines.push(`- \`${r.id}\` (${r.side}, owner ${r.owner}): \`node scripts/doctrine-loop.mjs eval ${r.id}\`${event === 'model-released' ? ` then \`node scripts/doctrine-loop.mjs prune ${r.id} --model ${model ?? '<family>'}\` (keep, rewrite or delete)` : ' then propose one generation or constraint change'}`);
+  const lines = [`Doctrine loop: ${event}${model ? ` (${model})` : ''}${subject ? `: ${subject}` : ''}`, '', 'Every rule below is re-tested; a change ships as a PR with its eval.', ''];
+  const next = (r) => {
+    if (event === 'model-released') return ` then \`node scripts/doctrine-loop.mjs prune ${r.id} --model ${model ?? '<family>'}\` (keep, rewrite or delete)`;
+    if (event === 'retro-batch') return ' then propose one generation or constraint change';
+    return r.onEvent ? ` then ${r.onEvent}` : '';
+  };
+  for (const r of due) lines.push(`- \`${r.id}\` (${r.side}, owner ${r.owner}): \`node scripts/doctrine-loop.mjs eval ${r.id}\`${next(r)}`);
   for (const c of uncovered) lines.push(`- New class \`${c}\` has no rule: propose the single highest-leverage generation or constraint change, with an eval of at least ${reg.pruneRule.minCases} cases, as a ratchet plus one paydown job.`);
   if (!due.length && !uncovered.length) lines.push('- Nothing due.');
   return lines.join('\n');
@@ -131,7 +143,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     };
     console.log(JSON.stringify(prune(rule, { model: arg('--model') ?? 'unknown', ask }), null, 2));
   } else if (cmd === 'plan') {
-    console.log(plan({ event: arg('--event'), model: arg('--model'), classes: (arg('--classes') ?? '').split(',').filter(Boolean) }));
+    console.log(plan({ event: arg('--event'), model: arg('--model'), subject: arg('--subject'), classes: (arg('--classes') ?? '').split(',').filter(Boolean) }));
   } else {
     console.error('usage: doctrine-loop.mjs validate | eval <rule> | prune <rule> --model <family> | plan --event <e>');
     process.exit(64);

@@ -68,6 +68,12 @@ the same PR head.
 Either way it is event-driven: it consumes `workflow_run`, PR and Linear events.
 A timer is only a registered fail-safe.
 
+## Agent-facing units
+
+If the unit exposes anything to outside agents (tools, UI in a chat host, skills,
+agent-to-agent, checkout), run the open-standards pre-flight first
+(`canon/OPEN-STANDARDS.md`) and build on what it names.
+
 ## Event-driven by default
 
 Every new unit records its trigger as `event:<source>`. A clock is allowed only

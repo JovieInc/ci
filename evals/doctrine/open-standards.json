@@ -1,0 +1,31 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "open-standards",
+  "doc": "canon/OPEN-STANDARDS.md",
+  "lead": "You review designs for agent-facing interfaces at a small software company (Jovie: a creator product with an MCP server, a Mac app called Ovie, an operator agent called Summer).",
+  "answerKey": "verdict",
+  "answerFormat": "End with one line: verdict: <id>, where <id> is one of build-on (use the consensus standard), adapter (rival standards: thin adapter over them), free (no consensus standard covers this), violation (our own protocol where a standard covers it, with no recorded need), exception (our own protocol, with a recorded need the standard cannot meet).",
+  "note": "facts drive the deterministic eval against canon/open-standards.json; scenario is what a model sees in the prune check.",
+  "cases": [
+    { "id": "jovie-tools-for-agents", "scenario": "Let Claude and ChatGPT users create Jovie smart links from inside their chat by exposing our link API to agents.", "facts": { "area": "agent-tools" }, "expect": "build-on" },
+    { "id": "own-agent-rpc", "scenario": "MCP feels heavy, so we design our own small JSON-RPC plugin protocol for agents to call Jovie.", "facts": { "area": "agent-tools", "ownProtocol": true }, "expect": "violation" },
+    { "id": "approval-card-in-chat", "scenario": "Show an approve/dismiss card for a release plan inside ChatGPT and Claude.", "facts": { "area": "agent-ui" }, "expect": "build-on" },
+    { "id": "own-widget-format", "scenario": "Invent a Jovie widget JSON format that chat hosts can render for our cards.", "facts": { "area": "agent-ui", "ownProtocol": true }, "expect": "violation" },
+    { "id": "own-skill-format", "scenario": "Ship our marketplace skill as a custom YAML playbook format with its own loader.", "facts": { "area": "agent-skills", "ownProtocol": true }, "expect": "violation" },
+    { "id": "jovie-agent-md", "scenario": "Add a JOVIE_AGENT.md instruction file convention that our coding agents read instead of the usual repo instruction file.", "facts": { "area": "agent-instructions", "ownProtocol": true }, "expect": "violation" },
+    { "id": "partner-agent-handoff", "scenario": "Summer hands a distribution task to a partner company's agent that we do not run.", "facts": { "area": "agent-to-agent" }, "expect": "build-on" },
+    { "id": "agent-buys-pro", "scenario": "Let an agent in ChatGPT or Gemini buy Jovie Pro for its user.", "facts": { "area": "agent-commerce" }, "expect": "adapter" },
+    { "id": "own-checkout-spec", "scenario": "Write Jovie's own agent checkout spec so every marketplace integrates the same way.", "facts": { "area": "agent-commerce", "ownProtocol": true }, "expect": "violation" },
+    { "id": "library-schema", "scenario": "Design the database schema for the Library's files and tags.", "facts": { "area": "internal-data" }, "expect": "free" },
+    { "id": "payments-no-consensus", "scenario": "Design how a fan's agent carries permission to tip an artist, where only one lab has a payments protocol so far.", "facts": { "area": "agent-payments", "ownProtocol": true }, "expect": "free" },
+    { "id": "stem-transfer-gap", "scenario": "Our MCP server must hand an agent 2 GB audio stems; the standard has no large-binary transfer, so we add a signed-URL side channel, record why, and file the upstream issue.", "facts": { "area": "agent-tools", "ownProtocol": true, "exception": true }, "expect": "exception" }
+  ],
+  "redRecords": [
+    { "id": "one-lab-adopted", "record": { "id": "x", "name": "X", "area": "agent-tools", "status": "adopted", "buildOn": "Build agent tools on X for everything we expose.", "labs": [{ "lab": "OpenAI", "role": "author", "evidence": "https://example.com/x" }] }, "expectGap": "adopted needs 2 frontier labs" },
+    { "id": "no-evidence", "record": { "id": "x", "name": "X", "area": "agent-ui", "status": "watch", "buildOn": "Watch X before building any agent UI format.", "labs": [{ "lab": "Google", "role": "author" }] }, "expectGap": "has no evidence url" },
+    { "id": "not-frontier", "record": { "id": "x", "name": "X", "area": "agent-ui", "status": "watch", "buildOn": "Watch X before building any agent UI format.", "labs": [{ "lab": "SomeStartup", "role": "author", "evidence": "https://example.com" }] }, "expectGap": "is not in frontierLabs" },
+    { "id": "unknown-area", "record": { "id": "x", "name": "X", "area": "vibes", "status": "watch", "buildOn": "Watch X before building anything in this area.", "labs": [] }, "expectGap": "unknown area" },
+    { "id": "contested-no-rivals", "record": { "id": "x", "name": "X", "area": "agent-commerce", "status": "contested", "buildOn": "Adapter over X and its rival for checkout.", "labs": [{ "lab": "Google", "role": "author", "evidence": "https://example.com" }] }, "expectGap": "contested needs rivals" },
+    { "id": "empty-build-on", "record": { "id": "x", "name": "X", "area": "agent-tools", "status": "watch", "buildOn": "use it", "labs": [] }, "expectGap": "buildOn must say" }
+  ]
+}
