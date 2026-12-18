@@ -45,6 +45,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   Correctness calls ship on green without asking; check an ask with
   `lib/tim-ask.mjs` before it goes to Tim.
 
+- Pre-flight: `canon/PREFLIGHT.md` (applies in full). On every ask, before
+  acting, run the deterministic pre-flight and put its catches, Tim's steps and
+  open questions in your first reply; every miss adds a row and an eval case.
+
 - Handoff: `canon/HANDOFF.md` (applies in full). Open work keeps a `## Handoff v1`
   section on its Linear issue so any agent can resume it.
 

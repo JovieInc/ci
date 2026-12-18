@@ -1,0 +1,24 @@
+{
+  "schema": "company-preflight/v1",
+  "doc": "canon/PREFLIGHT.md",
+  "note": "Deterministic pre-flight every agent runs on every ask before acting (JOV-17526). The version is a content hash of the files below, computed by lib/preflight.mjs, so two agents on the same version loaded the same rows. Consumers fetch every path in `files` at their pinned JovieInc/ci SHA. minEvalCases only rises: every miss adds a row and an eval case in the same PR.",
+  "rows": [
+    "canon/preflight/ask-kinds.jsonl",
+    "canon/preflight/limits.jsonl",
+    "canon/preflight/answers.jsonl"
+  ],
+  "files": [
+    "lib/preflight.mjs",
+    "lib/tim-ask.mjs",
+    "canon/automation.json",
+    "canon/preflight/manifest.json",
+    "canon/preflight/ask-kinds.jsonl",
+    "canon/preflight/limits.jsonl",
+    "canon/preflight/answers.jsonl"
+  ],
+  "eval": "evals/preflight/asks.json",
+  "minEvalCases": 30,
+  "routes": {
+    "event-registry": "Register the trigger event (canon/PLACEMENT.md, Event-driven by default); a clock only through the schedule-registration guard."
+  }
+}
