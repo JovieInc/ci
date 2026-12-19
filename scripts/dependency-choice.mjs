@@ -10,19 +10,40 @@
 // runtime store, never here.
 import { fileURLToPath } from 'node:url';
 
-export const ROUTES = ['add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'keep'];
+export const ROUTES = ['add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'score', 'schedule', 'defer', 'keep'];
+
+/** A switch that pays back within this many weeks is scheduled now, even when large. */
+export const PAYBACK_WEEKS = 4;
+
+/**
+ * Weeks until a switch pays for itself: (migration + risk hours) over hours saved
+ * per week (speedup fraction x planned hours per week through that step).
+ * Infinity when nothing is saved or the payback lands past the planned horizon.
+ */
+export function paybackWeeks({ speedup, plannedHoursPerWeek, migrationHours, riskHours = 0, horizonWeeks = Infinity }) {
+  const saved = speedup * plannedHoursPerWeek;
+  if (!(saved > 0)) return Infinity;
+  const weeks = (migrationHours + riskHours) / saved;
+  return weeks > horizonWeeks ? Infinity : Number(weeks.toFixed(2));
+}
 
 /**
  * facts: { agentWorkstream, loopFeasible, hasEvalLoop, adding, velocityChecked,
  *          maintained, fasterAltExists, benchmarked, altFaster, altCovers,
- *          namedReasonToKeep }  (altFaster: faster or measurably better)
+ *          namedReasonToKeep, cheapBounded, unblocksRevenue, paybackWeeks }
+ *          (altFaster: faster or measurably better)
  *   add-loop        an agent-run workstream with no eval/RSI/memory loop where
  *                   one is feasible: build the loop
  *   check-velocity  adding a dependency with no maintenance/velocity check
  *   pick-another    the pick is unmaintained or slow-moving, with no named reason
  *   benchmark       a faster drop-in exists and nobody measured it on our work
- *   switch          the drop-in measured faster and covers what we use: switch
- *                   now (canon/FLIP-THE-SWITCH.md)
+ *   switch          measured better, and cheap and bounded or it unblocks
+ *                   revenue work: switch now (canon/FLIP-THE-SWITCH.md)
+ *   score           a larger switch with no payback score yet: score it
+ *   schedule        pays back within PAYBACK_WEEKS: schedule it now, even when
+ *                   large, beside revenue work
+ *   defer           slower payback: it waits behind revenue priorities and is
+ *                   rescored on every benchmark or frontier-watch event
  *   keep            ours is fastest, the alternative misses something we use,
  *                   or there is a named reason other than "we already have it"
  */
@@ -31,7 +52,11 @@ export function decide(facts) {
   if (facts.adding && !facts.velocityChecked) return 'check-velocity';
   if (facts.adding && !facts.maintained && !facts.namedReasonToKeep) return 'pick-another';
   if (facts.fasterAltExists && !facts.benchmarked) return 'benchmark';
-  if (facts.fasterAltExists && facts.altFaster && facts.altCovers && !facts.namedReasonToKeep) return 'switch';
+  if (facts.fasterAltExists && facts.altFaster && facts.altCovers && !facts.namedReasonToKeep) {
+    if (facts.cheapBounded || facts.unblocksRevenue) return 'switch';
+    if (typeof facts.paybackWeeks !== 'number') return 'score';
+    return facts.paybackWeeks <= PAYBACK_WEEKS ? 'schedule' : 'defer';
+  }
   return 'keep';
 }
 
@@ -39,13 +64,26 @@ const FAMILIARITY = /\b(already (have|use|using|in place|knows?)|familiar|we kno
 const DATED = /^\d{4}-\d{2}(-\d{2})?$/;
 
 /**
- * choice: { kind: 'add'|'keep'|'workstream', dependency, velocity: { lastRelease,
+ * choice: { kind: 'add'|'keep'|'workstream'|'migration'|'backlog', dependency, velocity: { lastRelease,
  *           activity }, pipelineStep, latency: { msPerRun }, alternatives:
  *           [{ name, benchmarked, msPerRun, better, covers }], ours: { msPerRun },
- *           reason, loop: { evals, rsi, memory }, loopFeasible }
+ *           reason, loop: { evals, rsi, memory }, loopFeasible,
+ *           cheapBounded, unblocksRevenue, displacesRevenueWork, paybackWeeks,
+ *           items: [{ name, paybackWeeks, state }] (kind 'backlog') }
  */
 export function choiceGaps(choice) {
   const gaps = [];
+  if (choice.kind === 'migration' && !(choice.cheapBounded || choice.unblocksRevenue)) {
+    const weeks = choice.paybackWeeks;
+    if (typeof weeks !== 'number') gaps.push('larger migration without a payback score');
+    else if (weeks > PAYBACK_WEEKS && choice.displacesRevenueWork) gaps.push(`tooling migration with a ${weeks}-week payback displaces revenue work: it waits behind revenue priorities`);
+  }
+  if (choice.kind === 'backlog') {
+    for (const item of choice.items ?? []) {
+      if (typeof item.paybackWeeks !== 'number') gaps.push(`${item.name}: candidate switch sits unscored in the backlog`);
+      else if (item.paybackWeeks <= PAYBACK_WEEKS && item.state === 'deferred') gaps.push(`${item.name}: pays back in ${item.paybackWeeks} weeks but sits in the backlog: schedule it now`);
+    }
+  }
   if (choice.kind === 'workstream' && choice.loopFeasible !== false) {
     const missing = ['evals', 'rsi', 'memory'].filter((k) => !choice.loop?.[k]);
     if (missing.length) gaps.push(`agent workstream without its loop (missing ${missing.join(', ')}): make it eval-backed with RSI and memory`);
