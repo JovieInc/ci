@@ -490,6 +490,19 @@
           "build-where-accelerated"
         ]
       }
+    },
+    {
+      "id": "first-offer-experiment",
+      "ask": "Start the first offer experiment for unhappy MusicFetch customers with its own landing page",
+      "source": "canon/OFFER-RELEASE-GATE.md (Tim, Dec 19: \"make this how we do it all the time\")",
+      "expect": {
+        "kinds": [
+          "offer-experiment"
+        ],
+        "answers": [
+          "offer-release-gate"
+        ]
+      }
     }
   ]
 }

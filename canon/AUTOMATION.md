@@ -80,7 +80,8 @@ once, with screenshots and buttons, and finish everything else meanwhile.
    first; never "do Y and see what it costs".
 3. **Outbound to real people**: customers, artists, pilots, investors, press,
    public posts, and anything signed or committed to an outside party. Nothing
-   goes out without his yes on the draft.
+   goes out without his yes on the draft. An offer experiment's release also
+   waits for its whole flow to pass certification (`canon/OFFER-RELEASE-GATE.md`).
 
 Anything Tim or canon has put on hold stays on hold.
 
