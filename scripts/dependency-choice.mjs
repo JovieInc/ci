@@ -10,7 +10,7 @@
 // runtime store, never here.
 import { fileURLToPath } from 'node:url';
 
-export const ROUTES = ['add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'score', 'schedule', 'defer', 'keep'];
+export const ROUTES = ['build-now', 'probe-first', 'park-for-model', 'add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'score', 'schedule', 'defer', 'keep'];
 
 /** A switch that pays back within this many weeks is scheduled now, even when large. */
 export const PAYBACK_WEEKS = 4;
@@ -32,6 +32,12 @@ export function paybackWeeks({ speedup, plannedHoursPerWeek, migrationHours, ris
  *          maintained, fasterAltExists, benchmarked, altFaster, altCovers,
  *          namedReasonToKeep, cheapBounded, unblocksRevenue, paybackWeeks }
  *          (altFaster: faster or measurably better)
+ *   build-now       (work item) on or blocking the revenue path, a verified win,
+ *                   value that decays, or today's model handled the probe
+ *   probe-first     (work item) not yet tried with today's model: probe it,
+ *                   time-boxed, before any thought of waiting
+ *   park-for-model  (work item) off the revenue path, probe failed: wait on
+ *                   the model-released event, re-probe on each release
  *   add-loop        an agent-run workstream with no eval/RSI/memory loop where
  *                   one is feasible: build the loop
  *   check-velocity  adding a dependency with no maintenance/velocity check
@@ -48,6 +54,12 @@ export function paybackWeeks({ speedup, plannedHoursPerWeek, migrationHours, ris
  *                   or there is a named reason other than "we already have it"
  */
 export function decide(facts) {
+  // Rule 9, tech credit: a work item may wait for the next model only off the revenue path.
+  if (facts.workItem) {
+    if (facts.revenuePath || facts.blocksRevenue || facts.verifiedWin || facts.valueDecays) return 'build-now';
+    if (!facts.probedToday) return 'probe-first';
+    return facts.probeLanded ? 'build-now' : 'park-for-model';
+  }
   if (facts.agentWorkstream && facts.loopFeasible && !facts.hasEvalLoop) return 'add-loop';
   if (facts.adding && !facts.velocityChecked) return 'check-velocity';
   if (facts.adding && !facts.maintained && !facts.namedReasonToKeep) return 'pick-another';
@@ -64,12 +76,14 @@ const FAMILIARITY = /\b(already (have|use|using|in place|knows?)|familiar|we kno
 const DATED = /^\d{4}-\d{2}(-\d{2})?$/;
 
 /**
- * choice: { kind: 'add'|'keep'|'workstream'|'migration'|'backlog', dependency, velocity: { lastRelease,
+ * choice: { kind: 'add'|'keep'|'workstream'|'migration'|'backlog'|'parked', dependency, velocity: { lastRelease,
  *           activity }, pipelineStep, latency: { msPerRun }, alternatives:
  *           [{ name, benchmarked, msPerRun, better, covers }], ours: { msPerRun },
  *           reason, loop: { evals, rsi, memory }, loopFeasible,
  *           cheapBounded, unblocksRevenue, displacesRevenueWork, paybackWeeks,
- *           items: [{ name, paybackWeeks, state }] (kind 'backlog') }
+ *           items: [{ name, paybackWeeks, state }] (kind 'backlog'),
+ *           revenuePath, blocksRevenue, verifiedWin, probe: { model, at, landed },
+ *           trigger, releasesWaited (kind 'parked') }
  */
 export function choiceGaps(choice) {
   const gaps = [];
@@ -77,6 +91,14 @@ export function choiceGaps(choice) {
     const weeks = choice.paybackWeeks;
     if (typeof weeks !== 'number') gaps.push('larger migration without a payback score');
     else if (weeks > PAYBACK_WEEKS && choice.displacesRevenueWork) gaps.push(`tooling migration with a ${weeks}-week payback displaces revenue work: it waits behind revenue priorities`);
+  }
+  if (choice.kind === 'parked') {
+    if (choice.revenuePath || choice.blocksRevenue) gaps.push('revenue work parked for a future model: build it now');
+    if (choice.verifiedWin) gaps.push('verified win parked for a future model: turn it on now');
+    if (!choice.probe?.model || !choice.probe?.at) gaps.push("parked without a probe on today's model");
+    else if (choice.probe.landed) gaps.push("today's model handled the probe but the work is parked: ship it");
+    if (choice.trigger !== 'model-released') gaps.push('parked without the model-released trigger');
+    if ((choice.releasesWaited ?? 0) >= 2) gaps.push('parked through two model releases without re-deciding by payback');
   }
   if (choice.kind === 'backlog') {
     for (const item of choice.items ?? []) {

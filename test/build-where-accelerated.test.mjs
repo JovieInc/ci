@@ -51,6 +51,22 @@ test('payback balances switches against revenue work: both failure modes are cau
   assert.ok(preflight('Spend the next six weeks migrating to the new faster bundler').answers.some((a) => a.id === 'revenue-before-tooling'));
 });
 
+// Tim, 1:36 PM, on Boris Cherny's "tech credit" (X, 2026-12-17): wait for the next model only inside limits.
+test('tech credit: probe today first, park only off the revenue path, never a verified win', () => {
+  assert.equal(decide({ workItem: true, revenuePath: true, probedToday: true }), 'build-now');
+  assert.equal(decide({ workItem: true, verifiedWin: true }), 'build-now');
+  assert.equal(decide({ workItem: true }), 'probe-first');
+  assert.equal(decide({ workItem: true, probedToday: true, probeLanded: true }), 'build-now');
+  assert.equal(decide({ workItem: true, probedToday: true, valueDecays: true }), 'build-now');
+  assert.equal(decide({ workItem: true, probedToday: true }), 'park-for-model');
+  const parked = { kind: 'parked', probe: { model: 'today', at: '2026-12-19', landed: false }, trigger: 'model-released' };
+  assert.deepEqual(choiceGaps(parked), []);
+  assert.match(choiceGaps({ ...parked, revenuePath: true }).join(), /revenue work parked/);
+  assert.match(choiceGaps({ ...parked, trigger: 'in 2 months' }).join(), /model-released trigger/);
+  assert.match(choiceGaps({ ...parked, releasesWaited: 2 }).join(), /two model releases/);
+  assert.ok(preflight('Should we punt the Pen component library rewrite until the next model comes out?').answers.some((a) => a.id === 'tech-credit'));
+});
+
 test('paybackWeeks: cost over hours saved per week, Infinity past the horizon or with no saving', () => {
   assert.equal(paybackWeeks({ speedup: 0.5, plannedHoursPerWeek: 120, migrationHours: 100, riskHours: 20 }), 2);
   assert.equal(paybackWeeks({ speedup: 0.5, plannedHoursPerWeek: 4, migrationHours: 80, horizonWeeks: 26 }), Infinity);

@@ -516,6 +516,19 @@
           "revenue-before-tooling"
         ]
       }
+    },
+    {
+      "id": "wait-for-next-model",
+      "ask": "Should we punt the Pen component library rewrite until the next model comes out?",
+      "source": "canon/BUILD-WHERE-ACCELERATED.md rule 9 (Tim, Dec 19, on tech credit)",
+      "expect": {
+        "kinds": [
+          "tooling"
+        ],
+        "answers": [
+          "tech-credit"
+        ]
+      }
     }
   ]
 }

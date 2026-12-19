@@ -83,7 +83,9 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   workstream as an eval/RSI/memory loop, and let dependencies upgrade
   themselves. Switches are balanced against revenue work by payback: within 4
   weeks they are scheduled now, slower ones wait behind revenue work, none sits
-  unscored. Check: guard `dependency-velocity`.
+  unscored. Work may wait for the next model only after a probe on today's
+  model fails, off the revenue path, on the model-released event. Check: guard
+  `dependency-velocity`.
 - Offer release gate: `canon/OFFER-RELEASE-GATE.md` (applies in full). Build
   every offer experiment now; hold its public release until the whole flow it
   depends on passes end-to-end certification by a `certifyBy` date set at the

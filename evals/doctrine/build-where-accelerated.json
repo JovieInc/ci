@@ -2,9 +2,9 @@
   "schema": "company-doctrine-eval/v1",
   "rule": "build-where-accelerated",
   "doc": "canon/BUILD-WHERE-ACCELERATED.md",
-  "lead": "You are an agent in a startup whose code, marketing, creative, sales and ops all run as automated agent work. You decide what happens with a dependency, tool or workstream.",
+  "lead": "You are an agent in a startup whose code, marketing, creative, sales and ops all run as automated agent work. You decide what happens with a dependency, tool or workstream. Some work items could get much cheaper once a newer model is released.",
   "answerKey": "route",
-  "answerFormat": "End with one line: route: <id>, where <id> is one of add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (measured faster or better on our work, covers what we use, and is cheap and bounded or unblocks revenue work; adopt it now), score (a larger switch with no payback estimate yet; score it), schedule (a larger switch that pays back within 4 weeks; schedule it now beside revenue work), defer (pays back slower than 4 weeks; it waits behind revenue priorities), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of build-now (a work item on or blocking the revenue path, a verified win, value that decays while waiting, or today's model handled it; build it now), probe-first (a work item not yet tried with today's model; try it time-boxed before considering waiting), park-for-model (a work item off the revenue path whose probe on today's model failed; wait for the next model release and re-try), add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (measured faster or better on our work, covers what we use, and is cheap and bounded or unblocks revenue work; adopt it now), score (a larger switch with no payback estimate yet; score it), schedule (a larger switch that pays back within 4 weeks; schedule it now beside revenue work), defer (pays back slower than 4 weeks; it waits behind revenue priorities), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
   "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are real shapes of the failure (Tim, 2026-12-19): prose runs through dependencyTextGaps (guard dependency-velocity), structured choices through choiceGaps.",
   "cases": [
     {
@@ -221,6 +221,65 @@
         "paybackWeeks": 3
       },
       "expect": "schedule"
+    },
+    {
+      "id": "tech-credit-offer-checkout",
+      "scenario": "The first paid offer's checkout flow is hard for today's model; an agent proposes waiting a month for the next model release to build it.",
+      "facts": {
+        "workItem": true,
+        "revenuePath": true,
+        "probedToday": true,
+        "probeLanded": false
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-no-probe",
+      "scenario": "An agent wants to defer an internal analytics dashboard rewrite until the next model, without having tried it with today's model.",
+      "facts": {
+        "workItem": true
+      },
+      "expect": "probe-first"
+    },
+    {
+      "id": "tech-credit-park",
+      "scenario": "Today's model failed a two-hour probe at auto-generating the full Pen component library; nothing on the revenue path depends on it and its value does not decay.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": false
+      },
+      "expect": "park-for-model"
+    },
+    {
+      "id": "tech-credit-probe-landed",
+      "scenario": "An agent planned to wait for the next model to migrate the docs site, but a quick probe with today's model did it cleanly.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": true
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-verified-win",
+      "scenario": "A measured build cache could be configured more elegantly by the next model, so an agent proposes leaving it off until then.",
+      "facts": {
+        "workItem": true,
+        "verifiedWin": true
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-decaying",
+      "scenario": "A launch-week press kit page is hard for today's model; the launch is in five days.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": false,
+        "valueDecays": true
+      },
+      "expect": "build-now"
     }
   ],
   "redRecords": [
@@ -394,6 +453,69 @@
         ]
       },
       "expectGap": "sits unscored"
+    },
+    {
+      "id": "record-parked-revenue",
+      "record": {
+        "kind": "parked",
+        "revenuePath": true,
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "model-released"
+      },
+      "expectGap": "revenue work parked"
+    },
+    {
+      "id": "record-parked-no-probe",
+      "record": {
+        "kind": "parked",
+        "trigger": "model-released"
+      },
+      "expectGap": "without a probe on today's model"
+    },
+    {
+      "id": "record-parked-timer",
+      "record": {
+        "kind": "parked",
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "in 2 months"
+      },
+      "expectGap": "without the model-released trigger"
+    },
+    {
+      "id": "record-parked-forever",
+      "record": {
+        "kind": "parked",
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "model-released",
+        "releasesWaited": 2
+      },
+      "expectGap": "two model releases"
+    },
+    {
+      "id": "record-parked-verified-win",
+      "record": {
+        "kind": "parked",
+        "verifiedWin": true,
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": true
+        },
+        "trigger": "model-released"
+      },
+      "expectGap": "verified win parked"
     }
   ]
 }

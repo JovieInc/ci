@@ -17,7 +17,7 @@
     "canon/preflight/answers.jsonl"
   ],
   "eval": "evals/preflight/asks.json",
-  "minEvalCases": 36,
+  "minEvalCases": 37,
   "routes": {
     "event-registry": "Register the trigger event (canon/PLACEMENT.md, Event-driven by default); a clock only through the schedule-registration guard."
   }

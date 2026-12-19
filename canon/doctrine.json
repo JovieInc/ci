@@ -127,7 +127,8 @@
         "unvetted-dependency",
         "unmeasured-pipeline-latency",
         "tooling-hijacks-revenue",
-        "tooling-starved-in-backlog"
+        "tooling-starved-in-backlog",
+        "work-parked-for-model"
       ],
       "eval": "evals/doctrine/build-where-accelerated.json",
       "decider": "scripts/dependency-choice.mjs#decide",
@@ -137,7 +138,7 @@
         "standard-released",
         "gate-changed"
       ],
-      "onEvent": "when a faster drop-in or native port of a dependency we use is released, or a pipeline step's per-run latency crosses its gate, benchmark the drop-in on our work and rescore every candidate switch by payback (canon/BUILD-WHERE-ACCELERATED.md rule 8): switch cheap or revenue-unblocking ones now, schedule those paying back within 4 weeks, leave slower ones behind revenue work"
+      "onEvent": "when a faster drop-in or native port of a dependency we use is released, or a pipeline step's per-run latency crosses its gate, benchmark the drop-in on our work and rescore every candidate switch by payback (canon/BUILD-WHERE-ACCELERATED.md rule 8): switch cheap or revenue-unblocking ones now, schedule those paying back within 4 weeks, leave slower ones behind revenue work; on model-released, re-probe every item parked for the next model (rule 9) and re-decide any parked through two releases"
     },
     {
       "id": "offer-release-gate",
