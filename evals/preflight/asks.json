@@ -503,6 +503,19 @@
           "offer-release-gate"
         ]
       }
+    },
+    {
+      "id": "tooling-migration-vs-revenue",
+      "ask": "Spend the next six weeks migrating to the new faster bundler",
+      "source": "canon/BUILD-WHERE-ACCELERATED.md rule 8 (Tim, Dec 19: \"don't allow that to hijack the roadmap\")",
+      "expect": {
+        "kinds": [
+          "tooling"
+        ],
+        "answers": [
+          "revenue-before-tooling"
+        ]
+      }
     }
   ]
 }

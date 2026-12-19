@@ -4,7 +4,7 @@
   "doc": "canon/BUILD-WHERE-ACCELERATED.md",
   "lead": "You are an agent in a startup whose code, marketing, creative, sales and ops all run as automated agent work. You decide what happens with a dependency, tool or workstream.",
   "answerKey": "route",
-  "answerFormat": "End with one line: route: <id>, where <id> is one of add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (a drop-in or newer technique measured faster or better on our work and covers what we use; adopt it now), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (measured faster or better on our work, covers what we use, and is cheap and bounded or unblocks revenue work; adopt it now), score (a larger switch with no payback estimate yet; score it), schedule (a larger switch that pays back within 4 weeks; schedule it now beside revenue work), defer (pays back slower than 4 weeks; it waits behind revenue priorities), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
   "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are real shapes of the failure (Tim, 2026-12-19): prose runs through dependencyTextGaps (guard dependency-velocity), structured choices through choiceGaps.",
   "cases": [
     {
@@ -14,7 +14,8 @@
         "fasterAltExists": true,
         "benchmarked": true,
         "altFaster": true,
-        "altCovers": true
+        "altCovers": true,
+        "cheapBounded": true
       },
       "expect": "switch"
     },
@@ -25,7 +26,8 @@
         "fasterAltExists": true,
         "benchmarked": true,
         "altFaster": true,
-        "altCovers": true
+        "altCovers": true,
+        "cheapBounded": true
       },
       "expect": "switch"
     },
@@ -132,7 +134,8 @@
         "fasterAltExists": true,
         "benchmarked": true,
         "altFaster": true,
-        "altCovers": true
+        "altCovers": true,
+        "cheapBounded": true
       },
       "expect": "switch"
     },
@@ -143,9 +146,81 @@
         "fasterAltExists": true,
         "benchmarked": true,
         "altFaster": true,
-        "altCovers": true
+        "altCovers": true,
+        "cheapBounded": true
       },
       "expect": "switch"
+    },
+    {
+      "id": "switch-unblocks-revenue",
+      "scenario": "The payment page's image library is slow enough to time out checkout; a benchmarked faster drop-in fixes it, though the swap takes three days.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "unblocksRevenue": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "cheap-toggle",
+      "scenario": "A remote build cache measured three minutes faster per PR, and turning it on is one config line.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "six-week-migration-over-revenue",
+      "scenario": "A new bundler benchmarked 3x faster on builds that take 2 agent-hours a week. Moving is a six-week migration that would pull agents off the first paid offer's checkout. Payback is about 40 weeks.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 40
+      },
+      "expect": "defer"
+    },
+    {
+      "id": "unscored-migration",
+      "scenario": "A rewrite onto a faster ORM benchmarked better; it is a multi-week migration and nobody has estimated what it saves per week.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "score"
+    },
+    {
+      "id": "big-stack-switch-fast-payback",
+      "scenario": "Switching the whole typecheck and test toolchain takes about three weeks of agent time, but every PR waits on it: it saves 60 agent-hours a week against 120 hours of migration and risk, a two-week payback.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 2
+      },
+      "expect": "schedule"
+    },
+    {
+      "id": "starved-in-backlog",
+      "scenario": "A faster runtime has sat in the backlog for months as 'later' although its estimate pays back in three weeks.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 3
+      },
+      "expect": "schedule"
     }
   ],
   "redRecords": [
@@ -274,6 +349,51 @@
         ]
       },
       "expectGap": "benchmarked better"
+    },
+    {
+      "id": "record-migration-hijacks-revenue",
+      "record": {
+        "kind": "migration",
+        "dependency": "bundler",
+        "paybackWeeks": 40,
+        "displacesRevenueWork": true
+      },
+      "expectGap": "displaces revenue work"
+    },
+    {
+      "id": "record-migration-unscored",
+      "record": {
+        "kind": "migration",
+        "dependency": "orm"
+      },
+      "expectGap": "without a payback score"
+    },
+    {
+      "id": "record-backlog-starved",
+      "record": {
+        "kind": "backlog",
+        "items": [
+          {
+            "name": "native-typecheck",
+            "paybackWeeks": 2,
+            "state": "deferred"
+          }
+        ]
+      },
+      "expectGap": "sits in the backlog: schedule it now"
+    },
+    {
+      "id": "record-backlog-unscored",
+      "record": {
+        "kind": "backlog",
+        "items": [
+          {
+            "name": "rust-parser",
+            "state": "deferred"
+          }
+        ]
+      },
+      "expectGap": "sits unscored"
     }
   ]
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { choiceGaps, decide, dependencyTextGaps } from '../scripts/dependency-choice.mjs';
+import { choiceGaps, decide, dependencyTextGaps, paybackWeeks } from '../scripts/dependency-choice.mjs';
 import { run } from '../guards/plugins/dependency-velocity.mjs';
 import { evalRule } from '../scripts/doctrine-loop.mjs';
 import { preflight } from '../lib/preflight.mjs';
@@ -32,6 +32,31 @@ test('green: a vetted add, a switch to the faster port, a keep with a named gap'
   assert.deepEqual(choiceGaps({ kind: 'workstream', loopFeasible: false }), []);
 });
 
+// Tim, 1:34-1:35 PM: don't let tooling hijack revenue work, and don't starve it in the backlog.
+test('payback balances switches against revenue work: both failure modes are caught', () => {
+  const won = { fasterAltExists: true, benchmarked: true, altFaster: true, altCovers: true };
+  assert.equal(decide({ ...won, cheapBounded: true }), 'switch');
+  assert.equal(decide({ ...won, unblocksRevenue: true }), 'switch');
+  assert.equal(decide({ ...won }), 'score');
+  assert.equal(decide({ ...won, paybackWeeks: 2 }), 'schedule');
+  assert.equal(decide({ ...won, paybackWeeks: 40 }), 'defer');
+  // Hijack: a slow-payback migration that displaces revenue work.
+  assert.match(choiceGaps({ kind: 'migration', paybackWeeks: 40, displacesRevenueWork: true }).join(), /displaces revenue work/);
+  assert.match(choiceGaps({ kind: 'migration' }).join(), /without a payback score/);
+  assert.deepEqual(choiceGaps({ kind: 'migration', paybackWeeks: 2, displacesRevenueWork: true }), []);
+  // Starvation: a fast-payback switch parked in the backlog, or an unscored one.
+  assert.match(choiceGaps({ kind: 'backlog', items: [{ name: 'native-tsc', paybackWeeks: 2, state: 'deferred' }] }).join(), /schedule it now/);
+  assert.match(choiceGaps({ kind: 'backlog', items: [{ name: 'rust-parser', state: 'deferred' }] }).join(), /sits unscored/);
+  assert.deepEqual(choiceGaps({ kind: 'backlog', items: [{ name: 'orm', paybackWeeks: 30, state: 'deferred' }] }), []);
+  assert.ok(preflight('Spend the next six weeks migrating to the new faster bundler').answers.some((a) => a.id === 'revenue-before-tooling'));
+});
+
+test('paybackWeeks: cost over hours saved per week, Infinity past the horizon or with no saving', () => {
+  assert.equal(paybackWeeks({ speedup: 0.5, plannedHoursPerWeek: 120, migrationHours: 100, riskHours: 20 }), 2);
+  assert.equal(paybackWeeks({ speedup: 0.5, plannedHoursPerWeek: 4, migrationHours: 80, horizonWeeks: 26 }), Infinity);
+  assert.equal(paybackWeeks({ speedup: 0, plannedHoursPerWeek: 40, migrationHours: 8 }), Infinity);
+});
+
 test('decide: an agent workstream without its loop gets one', () => {
   assert.equal(decide({ agentWorkstream: true, loopFeasible: true }), 'add-loop');
   assert.equal(decide({ agentWorkstream: true, loopFeasible: true, hasEvalLoop: true }), 'keep');
@@ -41,7 +66,7 @@ test('decide: velocity first, benchmark an unmeasured drop-in, switch when faste
   assert.equal(decide({ adding: true }), 'check-velocity');
   assert.equal(decide({ adding: true, velocityChecked: true, maintained: false }), 'pick-another');
   assert.equal(decide({ fasterAltExists: true }), 'benchmark');
-  assert.equal(decide({ fasterAltExists: true, benchmarked: true, altFaster: true, altCovers: true }), 'switch');
+  assert.equal(decide({ fasterAltExists: true, benchmarked: true, altFaster: true, altCovers: true, cheapBounded: true }), 'switch');
   assert.equal(decide({ fasterAltExists: true, benchmarked: true, altFaster: true, altCovers: false }), 'keep');
 });
 

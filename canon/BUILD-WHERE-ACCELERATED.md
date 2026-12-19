@@ -42,6 +42,21 @@ customers reached every day.
    its compatibility checks, security patches in their fast lane. If nobody
    shows up to work, we still get the industry's improvements.
 
+8. **Balance switches against revenue work by payback.** Tim, 2026-12-19:
+   don't let tooling "hijack the roadmap... instead of shipping a fucking,
+   product that actually makes money", and don't "shove every single tooling
+   change into the backlog so we spend a year working with an inferior tech
+   stack". Both are failures. Every candidate switch gets a payback score:
+   weeks = (migration cost + risk buffer) / (projected speedup x hours of
+   planned work per week through that step), using the per-step timing from
+   rule 2.
+   - Cheap and bounded (a day or less), or it unblocks revenue work: switch now.
+   - Pays back within 4 weeks, and within the planned horizon: schedule it now,
+     even when large, on its own lane beside revenue work.
+   - Slower payback: it waits behind revenue priorities.
+   - No candidate sits unscored. Each benchmark or frontier-watch event
+     (rule 6) rescores the backlog.
+
 A new paid plan is still spend (`canon/SPEND-ASKS.md`).
 
 Ratchet: the checks apply to new choices and PRs only.
