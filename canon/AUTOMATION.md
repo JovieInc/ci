@@ -70,7 +70,9 @@ once, with screenshots and buttons, and finish everything else meanwhile.
 2. **Spending beyond what is already bought**: a new paid service, a plan
    upgrade, a raised cap, overage past a prepaid limit, moving money. Using
    existing subscriptions and prepaid tokens or credits inside their limits is
-   fine without asking.
+   fine without asking. The ask arrives answered (`canon/SPEND-ASKS.md`):
+   projection, budget, our recommendation and the value case, on owned machines
+   first; never "do Y and see what it costs".
 3. **Outbound to real people**: customers, artists, pilots, investors, press,
    public posts, and anything signed or committed to an outside party. Nothing
    goes out without his yes on the draft.
@@ -103,8 +105,8 @@ this one.
 Tim's rule (2026-11-28), for every agent that messages him: say what you need
 first, then the second thing if there is one, and only then why.
 
-1. **The ask first, in its simplest form.** "Design A or B?" "Approve the $40
-   charge?" One question he can answer in a word or a tap.
+1. **The ask first, in its simplest form.** "Design A or B?" "Approve $40/mo,
+   capped at $40?" One question he can answer in a word or a tap.
 2. **Then the next ask**, if there is one.
 3. **Then why**, in as few words as he needs. He can ask for more.
 4. **Show, don't describe.** An image beats a diagram or video, and either

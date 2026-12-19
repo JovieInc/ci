@@ -64,6 +64,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   labs back an open standard for agent-facing work (MCP, MCP Apps, Agent Skills,
   AGENTS.md, A2A, ...), build on it and never ship a protocol that contradicts or
   supersedes it without a recorded need. Pre-flight: `node scripts/open-standards.mjs check --area <area>`.
+- Spend asks: `canon/SPEND-ASKS.md` (applies in full). Project usage and cost
+  first and run on machines we own until a metric says renting pays; every spend
+  ask to Tim carries projection, budget, our recommendation and value case; a
+  spend class earns autonomy by Tim's thumbs up. Check: `lib/tim-ask.mjs --lint`.
 - Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
   captain audits where agents, money, Tim's attention, vendors and go-to-market
   effort go, on events, and outputs at most five ranked calls with evidence.

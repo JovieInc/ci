@@ -64,6 +64,23 @@
         "standard-released"
       ],
       "onEvent": "Strategy captain runs the audit (canon/ALLOCATION-AUDIT.md): at most 5 ranked re-allocation calls with evidence; ship calls go to the owning captain, tim-inbox calls go to Tim's Ovie inbox"
+    },
+    {
+      "id": "spend-ask",
+      "doc": "canon/SPEND-ASKS.md",
+      "side": "generation",
+      "classes": [
+        "spend-ask-unanswered",
+        "rent-before-owned",
+        "spend-autonomy-unearned"
+      ],
+      "eval": "evals/doctrine/spend-ask.json",
+      "decider": "scripts/spend-ask.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "spend-changed"
+      ],
+      "onEvent": "re-check open spend asks against canon/SPEND-ASKS.md and run `node scripts/spend-ask.mjs autonomy` on the spend-card records; for each class with propose: true, send Tim one thumbs up or down card to stop asking on that class"
     }
   ]
 }

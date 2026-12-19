@@ -1,0 +1,15 @@
+{
+  "schema": "company-spend-autonomy/v1",
+  "doc": "canon/SPEND-ASKS.md",
+  "note": "Behaviour, not data: the bar a spend class must meet before agents ask Tim to stop asking on it, and the classes he has answered. Each ask's record (class, our recommendation, his answer) is data and lives in the runtime store (Ovie spend cards); scripts/spend-ask.mjs autonomy reads those records. A row here changes only when Tim answers a thumbs up or down.",
+  "bar": {
+    "minDecided": 10,
+    "minAgreement": 0.9,
+    "recentMustAgree": 5
+  },
+  "states": [
+    "asking",
+    "autonomous"
+  ],
+  "classes": []
+}
