@@ -72,6 +72,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   it; otherwise an agent pipes the secret CLI to CLI and the value is never shown;
   untrusted runs get none; Tim only for a sign-in only he can do, named as one
   step. Check: `lib/tim-ask.mjs --lint`.
+- Flip the switch: `canon/FLIP-THE-SWITCH.md` (applies in full). A change
+  measured better than what runs goes on now and fixes forward; before about 10
+  paying customers, check who the users are before citing user impact, and ship
+  whole instead of phasing. Check: guard `pre-scale-rollout`.
 - Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
   captain audits where agents, money, Tim's attention, vendors and go-to-market
   effort go, on events, and outputs at most five ranked calls with evidence.

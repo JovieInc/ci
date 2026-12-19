@@ -464,6 +464,19 @@
           "secrets-by-cli-oidc"
         ]
       }
+    },
+    {
+      "id": "flip-build-cache",
+      "ask": "The remote build cache measured three minutes faster per PR; plan a gradual rollout to turn it on",
+      "source": "canon/FLIP-THE-SWITCH.md (Tim, Dec 19: \"just fucking flip the switch\")",
+      "expect": {
+        "kinds": [
+          "rollout"
+        ],
+        "answers": [
+          "flip-proven-switch"
+        ]
+      }
     }
   ]
 }
