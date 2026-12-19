@@ -1,0 +1,47 @@
+# Build where the industry accelerates us
+
+Applies in full to every JovieInc repo. It extends the tooling rule in
+`canon/AUTOMATION.md` ("Tooling choices") to every dependency. Decider and
+checks: `scripts/dependency-choice.mjs`. PR check: guard `dependency-velocity`.
+Eval: `evals/doctrine/build-where-accelerated.json`.
+
+Tim, 2026-12-19: "we should be under the ethos of like trying to build where
+the industry accelerates us." And: "if a human doesn't show up to work that
+day, we still benefit from the learnings of the tech world." Our work runs in packets: code in PRs, marketing
+and creative as generated assets, now sales runs. A library's latency is paid
+on every packet. A 5 s warm-up cut to 5 ms on each outreach run means more
+customers reached every day.
+
+## The rules
+
+1. **Pick dependencies that are moving.** Before adding one, check it is
+   maintained and moving fast: last release date and recent release or commit
+   activity, written in the PR (`Velocity: <name> <last release>, <activity>`).
+   An unmaintained or slow-moving pick needs a named reason.
+2. **Measure each step.** Each step in an agent pipeline records its per-run
+   latency, so a slow library shows up as a number.
+3. **Switch to faster drop-ins.** When a faster drop-in exists (a Rust or Go
+   rewrite, a native port), benchmark it on our work. If it is faster and
+   covers what we use, switch now (`canon/FLIP-THE-SWITCH.md`).
+4. **No incumbency bias.** "We already have it" or "we know it" is never the
+   reason to keep a slower or worse tool. Keep one only for a reason you can
+   name, such as a missing feature or a correctness gap.
+5. **Compound quality, not only speed.** Tim: "the more and more of our company
+   that is closed loop and human out of the friction... the faster we're going
+   to grow." Improving our verification system surfaced 460+ signup issues
+   nobody set out to fix. Every function run by agents (engineering, sales,
+   marketing, creative, ops) runs as a loop: evals, RSI (failures become eval
+   cases; promote only what beats the baseline), memory, and the freshest data
+   and techniques. Humans stay only on taste and the reserved list.
+6. **Frontier watch, on events.** When a new technique, tool or library lands
+   that could beat ours (the native TypeScript checker for verification, say),
+   it enters the registry for its area as an event; agents benchmark it against
+   what we run and adopt it under rule 3 if it wins. No timers.
+7. **Dependencies upgrade themselves.** Every repo runs the company auto-update
+   policy (`canon/update-policy.json`, guard `auto-update`): latest stable after
+   its compatibility checks, security patches in their fast lane. If nobody
+   shows up to work, we still get the industry's improvements.
+
+A new paid plan is still spend (`canon/SPEND-ASKS.md`).
+
+Ratchet: the checks apply to new choices and PRs only.

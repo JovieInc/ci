@@ -31,7 +31,9 @@ check it out."
   what we need; keep the standard one only for a reason you can name. Cite
   what you compared in the PR. A free tier or an existing subscription is
   yours to use; a new paid plan is spend beyond what is already bought, so it
-  goes to Tim as one card while you ship the free or existing option.
+  goes to Tim as one card while you ship the free or existing option. For
+  every dependency, also check it is maintained and moving, measure pipeline
+  latency, and switch to faster drop-ins (`canon/BUILD-WHERE-ACCELERATED.md`).
 - **PRs.** Agents open, mark ready and merge their own PRs on green. Tim never
   reviews, approves or marks a PR ready or done. Red CI on your PR is yours.
 - **Routine GitHub and Linear writes.** PR text, comments, labels, status,
