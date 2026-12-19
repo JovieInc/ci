@@ -136,6 +136,23 @@
         "gate-changed"
       ],
       "onEvent": "when a faster drop-in or native port of a dependency we use is released, or a pipeline step's per-run latency crosses its gate, benchmark the drop-in on our work and switch per canon/FLIP-THE-SWITCH.md if it is faster and covers what we use"
+    },
+    {
+      "id": "offer-release-gate",
+      "doc": "canon/OFFER-RELEASE-GATE.md",
+      "side": "generation",
+      "classes": [
+        "offer-released-uncertified",
+        "certification-date-missing",
+        "building-blocked-on-certification"
+      ],
+      "eval": "evals/doctrine/offer-release-gate.json",
+      "decider": "scripts/offer-gate.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "when a flow's certification passes or an experiment's certifyBy date passes, run `node scripts/offer-gate.mjs check` on each open offer experiment: release the certified ones (outreach drafts go to Tim), open one repair job per overdue flow"
     }
   ]
 }
