@@ -42,8 +42,16 @@ fi
 exec "$REAL_GIT" "$@"
 `, { mode: 0o755 });
   writeFileSync(join(bin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'timeout'), `#!/usr/bin/env bash
+echo "$2 stall=$GIT_HTTP_LOW_SPEED_LIMIT/$GIT_HTTP_LOW_SPEED_TIME" >> "$TIMEOUTS"
+if [[ "$HANG" == always ]]; then echo fetch >> "$CALLS"; exit 124; fi
+shift 2
+exec "$@"
+`, { mode: 0o755 });
+  const timeouts = join(root, 'timeouts');
   const run = overrides => {
     writeFileSync(calls, '');
+    writeFileSync(timeouts, '');
     return spawnSync('bash', [script], {
       cwd: clone,
       env: {
@@ -51,7 +59,9 @@ exec "$REAL_GIT" "$@"
         PATH: `${bin}:${env.PATH}`,
         REAL_GIT: gitBinary,
         CALLS: calls,
+        TIMEOUTS: timeouts,
         FAIL: '',
+        HANG: '',
         RUNNER_TEMP: root,
         GITHUB_SERVER_URL: pathToFileURL(root).href,
         GIT_RETRY_ARGS: 'fetch\n  --no-tags\norigin\n\nmain',
@@ -64,7 +74,7 @@ exec "$REAL_GIT" "$@"
       timeout: 10000,
     });
   };
-  return { calls, clone, git, run, tip };
+  return { calls, clone, git, run, timeouts, tip };
 }
 
 test('a 503 blip is retried and the fetch lands', t => {
@@ -100,5 +110,17 @@ test('bad inputs are rejected before any git call', t => {
     const result = f.run(overrides);
     assert.notEqual(result.status, 0, JSON.stringify(overrides));
     assert.equal(readFileSync(f.calls, 'utf8'), '', JSON.stringify(overrides));
+  }
+});
+
+test('a hung attempt gets a third of the budget, so a stall still leaves room to retry', t => {
+  const f = fixture(t);
+  for (const [budget, cap] of [['180', '60s'], ['45', '30s'], ['900', '180s']]) {
+    const result = f.run({ HANG: 'always', GIT_RETRY_BUDGET: budget });
+    assert.equal(result.status, 75, result.stderr);
+    const limits = readFileSync(f.timeouts, 'utf8').trim().split('\n');
+    assert.ok(limits.length > 1, `${budget}: ${limits}`);
+    assert.equal(limits[0], `${cap} stall=1024/45`, budget);
+    assert.match(result.stderr, /attempt 1 exited 124; retrying/);
   }
 });
