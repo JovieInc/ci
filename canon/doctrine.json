@@ -81,6 +81,24 @@
         "spend-changed"
       ],
       "onEvent": "re-check open spend asks against canon/SPEND-ASKS.md and run `node scripts/spend-ask.mjs autonomy` on the spend-card records; for each class with propose: true, send Tim one thumbs up or down card to stop asking on that class"
+    },
+    {
+      "id": "secret-ask",
+      "doc": "canon/SECRETS.md",
+      "side": "generation",
+      "classes": [
+        "secret-ask-cli-settable",
+        "secret-paste-in-chat",
+        "untrusted-consumer-credential",
+        "stored-token-where-oidc"
+      ],
+      "eval": "evals/doctrine/secret-ask.json",
+      "decider": "scripts/secret-ask.mjs#decide",
+      "owner": "Fleet",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "re-check workflows touched by the gate change against canon/SECRETS.md: untrusted runs (Dependabot, fork, merge-group candidates) hold no deploy or read token, and every stored CI token whose provider offers OIDC has a migration on the Fleet board"
     }
   ]
 }
