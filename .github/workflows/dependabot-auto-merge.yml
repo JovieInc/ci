@@ -39,13 +39,21 @@ on:
         required: false
         type: string
         default: 'compat-check'
+      runs-on:
+        description: >-
+          Runner labels as JSON (a string or an array). Default is GitHub-hosted. A private
+          consumer whose hosted Actions billing is blocked passes its self-hosted labels,
+          e.g. '["self-hosted","ops"]', so the lane runs instead of failing with no steps.
+        required: false
+        type: string
+        default: '"ubuntu-24.04"'
 
 permissions: {}
 
 jobs:
   auto-merge:
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.draft == false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     permissions:
       contents: write
       pull-requests: write
@@ -125,7 +133,10 @@ jobs:
           method="${METHOD:-squash}"
           if [ -z "$METHOD" ]; then method=squash; fi
           case "$method" in squash|merge|rebase) ;; *) echo "::error::auto_merge_method must be squash, merge or rebase (got '$method')"; exit 1 ;; esac
-          gh pr merge --auto "--$method" "$PR_URL" || echo "::warning::auto-merge unavailable for $PR_URL (enable allow_auto_merge in repo settings)"
+          if ! gh pr merge --auto "--$method" "$PR_URL"; then
+            echo "::error::auto-merge could not be armed for $PR_URL; enable allow_auto_merge in the repo settings and require CI checks on the default branch"
+            exit 1
+          fi
 
       - name: Hold major upgrades as gated drafts
         if: steps.tier.outputs.tier == 'major'
