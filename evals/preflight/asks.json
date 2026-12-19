@@ -477,6 +477,19 @@
           "flip-proven-switch"
         ]
       }
+    },
+    {
+      "id": "dependency-drop-in",
+      "ask": "Should we swap the HTML parser library for its new Rust port?",
+      "source": "canon/BUILD-WHERE-ACCELERATED.md (Tim, Dec 19: \"build where the industry accelerates us\")",
+      "expect": {
+        "kinds": [
+          "tooling"
+        ],
+        "answers": [
+          "build-where-accelerated"
+        ]
+      }
     }
   ]
 }

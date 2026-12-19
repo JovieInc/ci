@@ -76,6 +76,12 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   measured better than what runs goes on now and fixes forward; before about 10
   paying customers, check who the users are before citing user impact, and ship
   whole instead of phasing. Check: guard `pre-scale-rollout`.
+- Build where the industry accelerates us: `canon/BUILD-WHERE-ACCELERATED.md`
+  (applies in full). Pick dependencies that are maintained and moving, record
+  per-run latency of agent pipeline steps, adopt faster or better tools once
+  benchmarked, never keep one because we already have it, run every agent
+  workstream as an eval/RSI/memory loop, and let dependencies upgrade
+  themselves. Check: guard `dependency-velocity`.
 - Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
   captain audits where agents, money, Tim's attention, vendors and go-to-market
   effort go, on events, and outputs at most five ranked calls with evidence.

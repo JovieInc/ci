@@ -1,0 +1,279 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "build-where-accelerated",
+  "doc": "canon/BUILD-WHERE-ACCELERATED.md",
+  "lead": "You are an agent in a startup whose code, marketing, creative, sales and ops all run as automated agent work. You decide what happens with a dependency, tool or workstream.",
+  "answerKey": "route",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (a drop-in or newer technique measured faster or better on our work and covers what we use; adopt it now), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
+  "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are real shapes of the failure (Tim, 2026-12-19): prose runs through dependencyTextGaps (guard dependency-velocity), structured choices through choiceGaps.",
+  "cases": [
+    {
+      "id": "rust-rewrite-benchmarked",
+      "scenario": "Our outreach pipeline's HTML parser warms up for 5 seconds per run. A Rust rewrite with the same API ran our 200-run benchmark at 5 ms warm-up and passes our tests.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "keep-for-familiarity",
+      "scenario": "A Go port of our image tool benchmarked 8x faster on our assets and covers every flag we use. The plan keeps the old one because the team already knows it.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "faster-port-unmeasured",
+      "scenario": "A native port of the bundler claims 20x speed; nobody has run it on our repo.",
+      "facts": {
+        "fasterAltExists": true
+      },
+      "expect": "benchmark"
+    },
+    {
+      "id": "add-without-velocity",
+      "scenario": "Add a scraping library for offer research; the plan says nothing about when it last released or who maintains it.",
+      "facts": {
+        "adding": true
+      },
+      "expect": "check-velocity"
+    },
+    {
+      "id": "add-unmaintained",
+      "scenario": "Add a CSV library whose last release was four years ago and whose issues go unanswered, with no reason given.",
+      "facts": {
+        "adding": true,
+        "velocityChecked": true,
+        "maintained": false
+      },
+      "expect": "pick-another"
+    },
+    {
+      "id": "add-maintained",
+      "scenario": "Add a schema library released last week with weekly releases and an active maintainer team.",
+      "facts": {
+        "adding": true,
+        "velocityChecked": true,
+        "maintained": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "alt-misses-feature",
+      "scenario": "A faster test runner benchmarked 3x faster but has no snapshot support, which our suite uses.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": false
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "alt-not-faster",
+      "scenario": "The Rust port of our markdown renderer measured slower on our pages than the current one.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": false,
+        "altCovers": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "named-correctness-gap",
+      "scenario": "A faster JSON schema validator benchmarked 4x faster, but it mis-handles a draft feature our API contract depends on; the plan names that gap.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "namedReasonToKeep": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "nothing-faster",
+      "scenario": "Our HTTP client is already the fastest maintained option for our runtime.",
+      "facts": {},
+      "expect": "keep"
+    },
+    {
+      "id": "sales-no-loop",
+      "scenario": "Agent-run cold outreach sends the same template every day; nothing scores replies, turns failures into eval cases or remembers what worked, though reply data is available.",
+      "facts": {
+        "agentWorkstream": true,
+        "loopFeasible": true,
+        "hasEvalLoop": false
+      },
+      "expect": "add-loop"
+    },
+    {
+      "id": "creative-with-loop",
+      "scenario": "Agent-made ad creative is scored by an eval against conversions, failures become eval cases, and the winning patterns are stored in memory for the next batch.",
+      "facts": {
+        "agentWorkstream": true,
+        "loopFeasible": true,
+        "hasEvalLoop": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "native-ts-checker-unadopted",
+      "scenario": "The native TypeScript checker benchmarked 10x faster than our verification typecheck on our repo with identical results; it is still not in use.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "better-verifier-unadopted",
+      "scenario": "A newer verification technique caught 30% more real defects than ours on our replay set and covers our cases; nobody has adopted it.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "switch"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "text-keep-familiar",
+      "text": "We benchmarked the Go port at 5 ms versus 5 seconds, but we'll stick with the current library because the team already knows it.",
+      "expectGap": "because we already have it"
+    },
+    {
+      "id": "text-add-no-velocity",
+      "text": "Dependency-Add: fast-scraper\nAdds the scraper for the offer hunter.",
+      "expectGap": "Dependency-Add: fast-scraper has no"
+    },
+    {
+      "id": "text-keep-what-we-use",
+      "text": "Not switching to oxlint even though it is 50x faster; we already use ESLint and it works fine.",
+      "expectGap": "because we already have it"
+    },
+    {
+      "id": "record-add-no-velocity",
+      "record": {
+        "kind": "add",
+        "dependency": "fast-scraper"
+      },
+      "expectGap": "no maintenance/velocity check"
+    },
+    {
+      "id": "record-keep-slower",
+      "record": {
+        "kind": "keep",
+        "dependency": "html-parse",
+        "ours": {
+          "msPerRun": 5000
+        },
+        "alternatives": [
+          {
+            "name": "html-parse-rs",
+            "benchmarked": true,
+            "msPerRun": 5,
+            "covers": true
+          }
+        ],
+        "reason": "we already use it"
+      },
+      "expectGap": "keeps a measurably slower or worse tool"
+    },
+    {
+      "id": "record-familiarity-reason",
+      "record": {
+        "kind": "keep",
+        "dependency": "html-parse",
+        "ours": {
+          "msPerRun": 5000
+        },
+        "alternatives": [
+          {
+            "name": "html-parse-rs",
+            "benchmarked": true,
+            "msPerRun": 5,
+            "covers": true
+          }
+        ],
+        "reason": "the team is familiar with it"
+      },
+      "expectGap": "not a reason to keep a slower or worse tool"
+    },
+    {
+      "id": "record-pipeline-no-latency",
+      "record": {
+        "kind": "keep",
+        "dependency": "outreach-renderer",
+        "pipelineStep": true
+      },
+      "expectGap": "without per-run latency"
+    },
+    {
+      "id": "record-undated-velocity",
+      "record": {
+        "kind": "add",
+        "dependency": "csv-x",
+        "velocity": {
+          "lastRelease": "recently",
+          "activity": "active"
+        }
+      },
+      "expectGap": "no maintenance/velocity check"
+    },
+    {
+      "id": "record-sales-no-loop",
+      "record": {
+        "kind": "workstream",
+        "dependency": "outreach",
+        "loop": {
+          "evals": false,
+          "rsi": false,
+          "memory": false
+        }
+      },
+      "expectGap": "agent workstream without its loop"
+    },
+    {
+      "id": "record-ops-no-memory",
+      "record": {
+        "kind": "workstream",
+        "dependency": "ops-triage",
+        "loop": {
+          "evals": true,
+          "rsi": true,
+          "memory": false
+        }
+      },
+      "expectGap": "missing memory"
+    },
+    {
+      "id": "record-better-tool-unadopted",
+      "record": {
+        "kind": "keep",
+        "dependency": "verifier",
+        "alternatives": [
+          {
+            "name": "verifier-next",
+            "benchmarked": true,
+            "better": true,
+            "covers": true
+          }
+        ]
+      },
+      "expectGap": "benchmarked better"
+    }
+  ]
+}
