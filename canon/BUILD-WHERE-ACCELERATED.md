@@ -57,6 +57,20 @@ customers reached every day.
    - No candidate sits unscored. Each benchmark or frontier-watch event
      (rule 6) rescores the backlog.
 
+9. **Tech credit: park for the next model, inside limits.** Boris Cherny
+   (Anthropic, Claude Code, X, 2026-12-17) calls it tech credit, the opposite of
+   tech debt: some work gets much cheaper with the next model, so waiting can
+   beat building now. His test for when: "Just test it with today's model and
+   see how it works."
+   - First probe it with today's best model, time-boxed. If it lands, ship it.
+   - Park only when the probe failed or cost far more than planned, the work is
+     off the revenue path and blocks no revenue work, it is not a verified win
+     (`canon/FLIP-THE-SWITCH.md`), and its value does not decay while it waits.
+   - A parked item waits on the `model-released` event, never a timer: re-probe
+     on each release. After two releases without a fit, re-decide it with rule 8.
+   - Offer experiments, golden-path fixes and anything on the revenue path are
+     never parked.
+
 A new paid plan is still spend (`canon/SPEND-ASKS.md`).
 
 Ratchet: the checks apply to new choices and PRs only.
