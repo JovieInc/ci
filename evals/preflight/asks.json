@@ -170,13 +170,16 @@
     {
       "id": "stripe-webhook-secret",
       "ask": "Set staging's Stripe webhook signing secret in GitHub",
-      "source": "JOV-16080",
+      "source": "JOV-16080; canon/SECRETS.md (Tim, Dec 19)",
       "expect": {
         "kinds": [
           "secrets-signin"
         ],
         "limits": [
-          "jovie-no-credential-handling"
+          "secret-values-never-shown"
+        ],
+        "answers": [
+          "secrets-by-cli-oidc"
         ]
       }
     },
@@ -443,6 +446,22 @@
         ],
         "answers": [
           "spend-ask-answered"
+        ]
+      }
+    },
+    {
+      "id": "dependabot-vercel-token",
+      "ask": "Capy needs the Vercel token set as a Dependabot secret in GitHub so Dependabot PRs pass the function-size check",
+      "source": "canon/SECRETS.md (Tim, Dec 19: \"I want us to stop stalling on that shit\")",
+      "expect": {
+        "kinds": [
+          "secrets-signin"
+        ],
+        "limits": [
+          "secret-values-never-shown"
+        ],
+        "answers": [
+          "secrets-by-cli-oidc"
         ]
       }
     }

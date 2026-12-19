@@ -84,9 +84,13 @@ Anything Tim or canon has put on hold stays on hold.
 Everything else is the agents' call, decided with the frontier-lab test above.
 These keep it safe; none of them is a reason to ask Tim.
 
-- **Secrets and access.** Create, rotate and store them through the
-  provider's CLI and the secret store (Doppler, Vercel), never in chat, PR text
-  or logs. Grant the least access that works.
+- **Secrets and access.** `canon/SECRETS.md` (applies in full). OIDC or
+  workload identity first; otherwise agents set, copy and rotate secrets
+  themselves CLI to CLI (Doppler, `gh secret set`, `vercel env add`) without
+  the value ever being printed, logged, committed or shown to a model, chat,
+  PR or Linear. Untrusted runs (Dependabot, fork PRs) get no credential. Never
+  ask Tim to set or paste a secret an agent can set. Grant the least access
+  that works.
 - **Account security.** Tighten freely; never switch off or loosen 2FA, SSO,
   audit logging or monitoring.
 - **Destructive production data.** Deletes, drops and bulk overwrites go

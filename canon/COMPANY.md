@@ -68,6 +68,10 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   first and run on machines we own until a metric says renting pays; every spend
   ask to Tim carries projection, budget, our recommendation and value case; a
   spend class earns autonomy by Tim's thumbs up. Check: `lib/tim-ask.mjs --lint`.
+- Secrets: `canon/SECRETS.md` (applies in full). OIDC where the provider offers
+  it; otherwise an agent pipes the secret CLI to CLI and the value is never shown;
+  untrusted runs get none; Tim only for a sign-in only he can do, named as one
+  step. Check: `lib/tim-ask.mjs --lint`.
 - Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
   captain audits where agents, money, Tim's attention, vendors and go-to-market
   effort go, on events, and outputs at most five ranked calls with evidence.
