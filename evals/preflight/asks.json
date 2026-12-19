@@ -432,6 +432,19 @@
           "capy-captain-model"
         ]
       }
+    },
+    {
+      "id": "rent-runners-spend-ask",
+      "ask": "Rent bigger CI runners so typecheck gets under 10 seconds",
+      "source": "canon/SPEND-ASKS.md (Tim, Dec 19: \"make that company wide because we're very bad at that\")",
+      "expect": {
+        "kinds": [
+          "spend"
+        ],
+        "answers": [
+          "spend-ask-answered"
+        ]
+      }
     }
   ]
 }
