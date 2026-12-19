@@ -41,6 +41,9 @@ check it out."
   gates. "Stop asking me to do things you can do."
 - **Waiting.** How long to wait for Tim scales with risk and confidence. Most
   things just ship.
+- **Proven switches** (`proven-switch`). A change measured better than what runs
+  goes on now, whole, and fixes forward; before about 10 paying customers, user
+  impact is no reason for a phased rollout (`canon/FLIP-THE-SWITCH.md`).
 
 ## Product rules agents apply without asking
 

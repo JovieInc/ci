@@ -99,6 +99,24 @@
         "gate-changed"
       ],
       "onEvent": "re-check workflows touched by the gate change against canon/SECRETS.md: untrusted runs (Dependabot, fork, merge-group candidates) hold no deploy or read token, and every stored CI token whose provider offers OIDC has a migration on the Fleet board"
+    },
+    {
+      "id": "flip-the-switch",
+      "doc": "canon/FLIP-THE-SWITCH.md",
+      "side": "generation",
+      "classes": [
+        "verified-win-left-off",
+        "pre-scale-phased-rollout",
+        "unchecked-user-impact"
+      ],
+      "eval": "evals/doctrine/flip-the-switch.json",
+      "decider": "scripts/flip-the-switch.mjs#decide",
+      "guard": "pre-scale-rollout",
+      "owner": "Fleet",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "when a metric gate shows a change measured better than what runs, turn it on now; re-check open rollout plans against canon/FLIP-THE-SWITCH.md and the live paying-customer count"
     }
   ]
 }
