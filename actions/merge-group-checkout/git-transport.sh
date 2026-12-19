@@ -3,8 +3,13 @@
 # so callers and queue policy see a named infra failure, never a code failure.
 
 GIT_TRANSPORT_EXIT=75
+# A stalled connection must not eat the whole budget: curl aborts a transfer
+# that stays under 1 KiB/s for 45 s, and each attempt gets at most a third of
+# the budget (30-180 s), so a hang still leaves room for more attempts.
+export GIT_HTTP_LOW_SPEED_LIMIT=${GIT_HTTP_LOW_SPEED_LIMIT:-1024}
+export GIT_HTTP_LOW_SPEED_TIME=${GIT_HTTP_LOW_SPEED_TIME:-45}
 git_transport_delays=(5 10 20 40 60 60 60 60 60 60 60)
-git_transport_pattern='failed to connect to|could not resolve host|connection (timed out|reset|refused)|operation timed out|timed out after|rpc failed|early eof|unexpected disconnect|remote end hung up|returned error: (5[0-9][0-9]|429|408)|http/2 stream [0-9]+ was not closed cleanly|empty reply from server|recv failure|send failure|transfer closed with|ssl_error|ssl connect error|tls connection|gnutls_handshake|could not fetch .* from promisor remote|index-pack failed|internal server error|service unavailable|bad gateway|gateway time-?out|too many requests|remote: .*(unavailable|try again)'
+git_transport_pattern='failed to connect to|could not resolve host|connection (timed out|reset|refused)|operation timed out|operation too slow|timed out after|rpc failed|early eof|unexpected disconnect|remote end hung up|returned error: (5[0-9][0-9]|429|408)|http/2 stream [0-9]+ was not closed cleanly|empty reply from server|recv failure|send failure|transfer closed with|ssl_error|ssl connect error|tls connection|gnutls_handshake|could not fetch .* from promisor remote|index-pack failed|internal server error|service unavailable|bad gateway|gateway time-?out|too many requests|remote: .*(unavailable|try again)'
 
 git_transport_auth() {
   export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
@@ -25,12 +30,15 @@ git_transport_transient() {
 
 # retry_git <stage> <stdin-file> <git args...>; uses $budget (seconds) and $SECONDS.
 retry_git() {
-  local stage=$1 input=$2 attempt=0 status=1 limit delay log
+  local stage=$1 input=$2 attempt=0 status=1 limit delay log cap
   shift 2
+  cap=$((budget / 3))
+  if (( cap < 30 )); then cap=30; fi
+  if (( cap > 180 )); then cap=180; fi
   log=$(mktemp "${RUNNER_TEMP:-/tmp}/git-transport.XXXXXXXX")
   while :; do
     limit=$((budget - SECONDS))
-    if (( limit > 180 )); then limit=180; fi
+    if (( limit > cap )); then limit=$cap; fi
     (( limit > 0 )) || break
     attempt=$((attempt + 1))
     if timeout --kill-after=5s "${limit}s" git "$@" < "$input" 2> "$log"; then
