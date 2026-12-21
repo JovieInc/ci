@@ -10,7 +10,10 @@
 // runtime store, never here.
 import { fileURLToPath } from 'node:url';
 
-export const ROUTES = ['build-now', 'probe-first', 'park-for-model', 'add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'score', 'schedule', 'defer', 'keep'];
+export const ROUTES = ['search-native', 'ship-fastest', 'build-now', 'probe-first', 'park-for-model', 'add-loop', 'check-velocity', 'pick-another', 'benchmark', 'switch', 'score', 'schedule', 'defer', 'keep'];
+
+/** Share of a repeated step's build time spent looking for a native port before shipping a slow one (rule 10). */
+export const NATIVE_SEARCH_SHARE = 0.2;
 
 /** A switch that pays back within this many weeks is scheduled now, even when large. */
 export const PAYBACK_WEEKS = 4;
@@ -32,6 +35,10 @@ export function paybackWeeks({ speedup, plannedHoursPerWeek, migrationHours, ris
  *          maintained, fasterAltExists, benchmarked, altFaster, altCovers,
  *          namedReasonToKeep, cheapBounded, unblocksRevenue, paybackWeeks }
  *          (altFaster: faster or measurably better)
+ *   search-native   (implementation) a repeated step, no native port searched
+ *                   yet, search budget (NATIVE_SEARCH_SHARE of build time) left
+ *   ship-fastest    (implementation) ship the fastest covering implementation
+ *                   found; a one-off run needs no search
  *   build-now       (work item) on or blocking the revenue path, a verified win,
  *                   value that decays, or today's model handled the probe
  *   probe-first     (work item) not yet tried with today's model: probe it,
@@ -54,6 +61,11 @@ export function paybackWeeks({ speedup, plannedHoursPerWeek, migrationHours, ris
  *                   or there is a named reason other than "we already have it"
  */
 export function decide(facts) {
+  // Rule 10, move fast: repeated steps get the fastest implementation, after a bounded native search.
+  if (facts.implementation) {
+    if (facts.runsRepeatedly && !facts.searchedNative && !facts.searchBudgetSpent) return 'search-native';
+    return 'ship-fastest';
+  }
   // Rule 9, tech credit: a work item may wait for the next model only off the revenue path.
   if (facts.workItem) {
     if (facts.revenuePath || facts.blocksRevenue || facts.verifiedWin || facts.valueDecays) return 'build-now';
@@ -76,17 +88,20 @@ const FAMILIARITY = /\b(already (have|use|using|in place|knows?)|familiar|we kno
 const DATED = /^\d{4}-\d{2}(-\d{2})?$/;
 
 /**
- * choice: { kind: 'add'|'keep'|'workstream'|'migration'|'backlog'|'parked', dependency, velocity: { lastRelease,
+ * choice: { kind: 'implementation'|'add'|'keep'|'workstream'|'migration'|'backlog'|'parked', dependency, velocity: { lastRelease,
  *           activity }, pipelineStep, latency: { msPerRun }, alternatives:
  *           [{ name, benchmarked, msPerRun, better, covers }], ours: { msPerRun },
  *           reason, loop: { evals, rsi, memory }, loopFeasible,
  *           cheapBounded, unblocksRevenue, displacesRevenueWork, paybackWeeks,
  *           items: [{ name, paybackWeeks, state }] (kind 'backlog'),
  *           revenuePath, blocksRevenue, verifiedWin, probe: { model, at, landed },
- *           trigger, releasesWaited (kind 'parked') }
+ *           trigger, releasesWaited (kind 'parked'),
+ *           runsRepeatedly, buildHours, searchHours, chosen: { name, msPerRun },
+ *           frontierWatch (kind 'implementation'; alternatives as above, with native) }
  */
 export function choiceGaps(choice) {
   const gaps = [];
+  if (choice.kind === 'implementation') implementationGaps(choice, gaps);
   if (choice.kind === 'migration' && !(choice.cheapBounded || choice.unblocksRevenue)) {
     const weeks = choice.paybackWeeks;
     if (typeof weeks !== 'number') gaps.push('larger migration without a payback score');
@@ -121,6 +136,19 @@ export function choiceGaps(choice) {
     if (FAMILIARITY.test(choice.reason ?? '')) gaps.push('"we already have it" is not a reason to keep a slower or worse tool');
   }
   return gaps;
+}
+
+function implementationGaps(c, gaps) {
+  const ms = c.chosen?.msPerRun;
+  const faster = (c.alternatives ?? []).filter((a) => a.benchmarked && a.covers && typeof a.msPerRun === 'number' && typeof ms === 'number' && a.msPerRun < ms);
+  if (faster.length) gaps.push(`ships a slower implementation (${faster.map((a) => a.name).join(', ')} benchmarked faster on our work): use the fastest`);
+  if (!c.runsRepeatedly) return;
+  if (typeof ms !== 'number') gaps.push('repeated step without a per-run benchmark of the chosen implementation');
+  const budget = NATIVE_SEARCH_SHARE * (c.buildHours ?? 0);
+  const searched = (c.alternatives ?? []).some((a) => a.native);
+  if (!searched && !c.chosen?.native && (c.searchHours ?? 0) < budget) gaps.push(`repeated step shipped without looking for a native port (Go, Rust): spend up to ${NATIVE_SEARCH_SHARE * 100}% of build time searching first`);
+  if (budget > 0 && (c.searchHours ?? 0) > budget) gaps.push(`native search ran past ${NATIVE_SEARCH_SHARE * 100}% of build time: ship the fastest found and put the step on frontier watch`);
+  if (!c.chosen?.native && !faster.length && !c.frontierWatch) gaps.push('slow implementation shipped without a frontier-watch entry for a native port');
 }
 
 const KEEP_FOR_FAMILIARITY = new RegExp(`\\b(keep|stay (on|with)|stick with|not switch(ing)?|leave)\\b.{0,80}${FAMILIARITY.source}`, 'i');

@@ -113,3 +113,11 @@ test('the tooling rule links to BUILD-WHERE-ACCELERATED.md instead of repeating 
   const doc = readFileSync('canon/BUILD-WHERE-ACCELERATED.md', 'utf8');
   for (const want of [/\*\*Compound quality, not only speed\.\*\*/, /\*\*Frontier watch, on events\.\*\*/, /canon\/update-policy\.json/]) assert.match(doc, want);
 });
+
+test('rule 10: a repeated step searches for a native port, then ships the fastest', () => {
+  assert.equal(decide({ implementation: true, runsRepeatedly: true }), 'search-native');
+  assert.equal(decide({ implementation: true, runsRepeatedly: true, searchBudgetSpent: true }), 'ship-fastest');
+  assert.equal(decide({ implementation: true }), 'ship-fastest');
+  const fast = { kind: 'implementation', runsRepeatedly: true, buildHours: 10, searchHours: 2, chosen: { name: 'rust-check', native: true, msPerRun: 6000 } };
+  assert.deepEqual(choiceGaps(fast), []);
+});
