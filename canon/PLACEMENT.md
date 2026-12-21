@@ -20,7 +20,7 @@ missing fact, decide with the Fleet captain, and add the case to the eval.
 
 1. **Data goes to its runtime store** (`runtime-store`). Records, receipts,
    snapshots, metrics and generated output go to the store that owns them
-   (Summer store, gbrain, Linear, Ovie DB, capacity feed) through its API.
+   (Summer store, Linear, Ovie DB, capacity feed) through its API.
    Never a PR (see COMPANY.md, data vs behaviour).
 2. **Private stays private** (`private-home`). Personal non-company data,
    pay and raises, financial, investor or strategy material, chats and private
@@ -67,6 +67,58 @@ the same PR head.
 
 Either way it is event-driven: it consumes `workflow_run`, PR and Linear events.
 A timer is only a registered fail-safe.
+
+## One home per item
+
+Applies to every kind of item that already exists, not just new code. Tim,
+2026-12-21 (JOV-17774): "one source of truth ... if it's a personal task, then
+it has to go to the Hermes board ... If it's a work task, it goes to Linear ...
+we have to be stricter on like where the stuff goes and who handles it."
+Machine-readable: the `itemHomes` block of `canon/placement.json`. Decider and
+ratchet: the `item-homes` guard (`guards/plugins/item-homes.mjs`). Eval:
+`evals/doctrine/item-homes.json`. Pre-flight: the `item-home` ask kind.
+
+| Item | Home |
+| --- | --- |
+| Approval, decision or blocker for Tim | Ovie inbox only |
+| Personal task | Ray's Hermes board (on Gem) |
+| Work task | Linear (JOV) |
+| Meeting | Roam; its notes file into Linear |
+| Rule agents follow, two or more repos | JovieInc/ci canon |
+| Rule agents follow, one product | That product's repo canon; tool rule files point to it |
+| Plan or spec for people | Linear document on the matching project |
+| File or media | Ovie library (R2) |
+| Status of work | Ovie home, computed from Linear and GitHub |
+
+Google Drive, ChatGPT, Claude, Slack, agent memory and Roam outside meetings
+are not the record. Copy anything that matters to its home with a link back;
+the home wins.
+
+A copy outside the home is allowed only as a pointer (it names the home) or as
+a generated derivative with a drift check. Anything else is a stray.
+
+### The metric: duplicate homes
+
+Duplicate homes = the kinds of item with at least one stray, plus the stale
+copies. The guard counts the strays a repo can prove:
+
+- `repo-task-list`: `TODO.md`, `TODOS.md`, `BACKLOG.md`, `TASKS.md` in git;
+- `repo-tim-queue`: `needs-tim.md` and similar files of asks for Tim;
+- `hand-kept-status`: `STATUS.md` pages;
+- `agent-rule-copy`: the same rule stem in two of `.claude/rules`,
+  `.cursor/rules`, `.capy/rules`, `.agents/rules` with neither naming the
+  other's path;
+- `dead-store`: a reference to a store in `deadStores` (GBrain: its Supabase
+  project answers "tenant not found" since 2026-12-21).
+
+Stale runtime copies, such as a Linear status that disagrees with GitHub, are
+counted by the sync that owns that pair, which reconciles from the source on
+the source's events.
+
+Ratchet: `node guards/plugins/item-homes.mjs --update` baselines today's strays
+in `.company-guards/item-homes-baseline.json`. Only new strays fail, and the
+baseline only shrinks. One paydown job per consumer clears the existing debt
+in a single pass. `--json` prints the strays and the metric.
 
 ## Agent-facing units
 
@@ -131,7 +183,8 @@ minutes, and then it also runs the private-data guard.
 
 ## Changing this contract
 
-Change `canon/placement.json`, this file and `evals/doctrine/placement.json` in
-one PR. The eval must stay at a 100% first-try pass rate on the decider and
-catch every red record. The doctrine loop re-tests this rule on every new model
+Change `canon/placement.json`, this file and `evals/doctrine/placement.json`
+(or `evals/doctrine/item-homes.json` for the item homes) in one PR. The eval
+must stay at a 100% first-try pass rate on the decider and catch every red
+record. The doctrine loop re-tests this rule on every new model
 and deletes or rewrites it when the newest model places work as well without it.

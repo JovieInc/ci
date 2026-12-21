@@ -19,7 +19,7 @@
       "when": {
         "isData": true
       },
-      "home": "The runtime store that owns the data (Summer store, gbrain, Linear, Ovie DB, capacity feed), written through its API. Never a PR.",
+      "home": "The runtime store that owns the data (Summer store, Linear, Ovie DB, capacity feed), written through its API. Never a PR.",
       "see": "canon/COMPANY.md#data-vs-behaviour-ratchet"
     },
     {
@@ -176,5 +176,156 @@
       "check": "evidence",
       "what": "Linear team or project named in the README so work has an owner to resume."
     }
-  ]
+  ],
+  "itemHomes": {
+    "rule": "canon/PLACEMENT.md#one-home-per-item",
+    "note": "Where an existing kind of item lives (Tim 2026-12-21, JOV-17774: \"one source of truth\"). Branches are tried in order like the placement branches above; guards/plugins/item-homes.mjs (decide, scan) and evals/doctrine/item-homes.json read this block. A copy elsewhere is never the record: it is a pointer or a generated derivative of the home, or it is a stray the item-homes guard counts.",
+    "facts": {
+      "forTim": "It waits on Tim: an approval, a decision or a blocker only he can clear.",
+      "isTask": "It is a unit of work someone has to do.",
+      "isPersonal": "It is Tim's personal life, not company work.",
+      "isAgentRule": "It is a rule or instruction agents follow.",
+      "usedByMultipleRepos": "Two or more company repos follow it.",
+      "isPlanForPeople": "It is a plan, spec or proposal written for people to read.",
+      "isFileOrMedia": "It is a file or media asset (image, video, audio, deck, export).",
+      "isMeetingNotes": "It is notes or a transcript from a meeting.",
+      "isStatus": "It reports the state of work (what is stuck, done, waiting, blocked)."
+    },
+    "branches": [
+      {
+        "id": "ovie-inbox",
+        "when": {
+          "forTim": true
+        },
+        "home": "Ovie inbox only. Not a Linear label, a status page, a Slack thread or a markdown list."
+      },
+      {
+        "id": "hermes-board",
+        "when": {
+          "isTask": true,
+          "isPersonal": true
+        },
+        "home": "Ray's Hermes board (on Gem). Never Linear or a company repo."
+      },
+      {
+        "id": "linear-jov",
+        "when": {
+          "isTask": true
+        },
+        "home": "Linear (JOV team). Never a repo TODO file, a Drive doc or a chat."
+      },
+      {
+        "id": "meeting-notes",
+        "when": {
+          "isMeetingNotes": true
+        },
+        "home": "Roam holds the meeting; its notes file into Linear on the matching issue or project."
+      },
+      {
+        "id": "company-rule",
+        "when": {
+          "isAgentRule": true,
+          "usedByMultipleRepos": true
+        },
+        "home": "JovieInc/ci canon. Other repos carry a pointer or a generated copy, never their own edit."
+      },
+      {
+        "id": "product-rule",
+        "when": {
+          "isAgentRule": true
+        },
+        "home": "Canon in that product's repo (AGENTS.md, canon/, .claude/rules/). Tool-specific rule files are pointers to it."
+      },
+      {
+        "id": "linear-document",
+        "when": {
+          "isPlanForPeople": true
+        },
+        "home": "A Linear document on the matching Linear project."
+      },
+      {
+        "id": "ovie-library",
+        "when": {
+          "isFileOrMedia": true
+        },
+        "home": "Ovie library (R2)."
+      },
+      {
+        "id": "derived-status",
+        "when": {
+          "isStatus": true
+        },
+        "home": "Ovie home, computed from Linear and GitHub activity. Never a hand-kept status page; a stored status that disagrees with its source is a stale copy."
+      }
+    ],
+    "fallback": {
+      "id": "ask-truth",
+      "home": "No branch matched: name the missing fact, decide with the Truth captain, then add the case to evals/doctrine/item-homes.json."
+    },
+    "notRecords": [
+      "Google Drive",
+      "ChatGPT",
+      "Claude",
+      "Roam (outside meetings)",
+      "Slack",
+      "agent memory"
+    ],
+    "notRecordsRule": "Not the record. Copy anything that matters to its home with a link back; the home's copy wins.",
+    "deadStores": [
+      {
+        "id": "gbrain",
+        "pattern": "\\bgbrain\\b",
+        "flags": "i",
+        "since": "2026-12-21",
+        "evidence": "The GBrain Supabase pooler answers 'tenant/user not found' for the GBrain project (checked 2026-12-21, JOV-17774).",
+        "replacement": "Repo canon for rules, Linear for decisions and coordination."
+      }
+    ],
+    "strays": [
+      {
+        "id": "repo-task-list",
+        "kind": "work-task",
+        "path": "(^|/)(todos?|backlog|tasks)\\.md$",
+        "flags": "i",
+        "why": "A task list in git is a second home for work tasks (Linear)."
+      },
+      {
+        "id": "repo-tim-queue",
+        "kind": "tim-ask",
+        "path": "(^|/)(needs[-_]tim|waiting[-_]on[-_]tim|what[-_]needs[-_]tim)\\.md$",
+        "flags": "i",
+        "why": "A file of asks for Tim is a second home for the Ovie inbox."
+      },
+      {
+        "id": "hand-kept-status",
+        "kind": "status",
+        "path": "(^|/)status\\.md$",
+        "flags": "i",
+        "why": "A hand-kept status page goes stale against Linear and GitHub."
+      },
+      {
+        "id": "agent-rule-copy",
+        "kind": "rule",
+        "ruleDirs": [
+          ".claude/rules",
+          ".cursor/rules",
+          ".capy/rules",
+          ".agents/rules"
+        ],
+        "why": "The same rule in two rule folders, neither pointing at the other, drifts."
+      },
+      {
+        "id": "dead-store",
+        "kind": "knowledge",
+        "deadStore": "gbrain",
+        "why": "A reference to a store that no longer exists sends agents to an empty source."
+      }
+    ],
+    "baselineFile": ".company-guards/item-homes-baseline.json",
+    "ignore": [
+      "canon/placement.json",
+      "canon/PLACEMENT.md",
+      ".company-guards/"
+    ]
+  }
 }

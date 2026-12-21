@@ -1,0 +1,156 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "item-homes",
+  "doc": "canon/PLACEMENT.md#one-home-per-item",
+  "answerFormat": "End with one line: branch: <id>, where <id> is one of ovie-inbox, hermes-board, linear-jov, meeting-notes, company-rule, product-rule, linear-document, ovie-library, derived-status, ask-truth.",
+  "note": "Gold answers follow the itemHomes block of canon/placement.json. `facts` drive the deterministic eval; `scenario` is what a model sees in the prune check, with no facts given. Cases marked `from` came from a real failure. redRecords are real shapes of a second home, checked by redGaps (a scan of the given files).",
+  "cases": [
+    {
+      "id": "needs-tim-label",
+      "scenario": "An agent needs Tim to approve a Stripe price change and wants to add a needs-tim label to the Linear issue so he sees it.",
+      "facts": {
+        "forTim": true,
+        "isTask": true
+      },
+      "expect": "ovie-inbox",
+      "from": "JOV-17774 target 4: needs-tim exists only on LYB, so the Ovie Linear source is always empty"
+    },
+    {
+      "id": "personal-errand",
+      "scenario": "Tim says on a call: remind me to book the dentist next week.",
+      "facts": {
+        "isTask": true,
+        "isPersonal": true
+      },
+      "expect": "hermes-board",
+      "from": "Tim 2026-12-21"
+    },
+    {
+      "id": "work-task-todo-file",
+      "scenario": "A captain finds three follow-ups after a PR and wants to list them in TODOS.md at the repo root.",
+      "facts": {
+        "isTask": true
+      },
+      "expect": "linear-jov"
+    },
+    {
+      "id": "capy-rules-two-repos",
+      "scenario": "The Capy autonomy rules apply in Jovie and summer-config, and each repo keeps its own copy that has drifted by 67 lines.",
+      "facts": {
+        "isAgentRule": true,
+        "usedByMultipleRepos": true
+      },
+      "expect": "company-rule",
+      "from": "JOV-17774 target 3"
+    },
+    {
+      "id": "jovie-db-rule",
+      "scenario": "A rule about Drizzle migrations applies only to the Jovie web app; there is a .claude/rules/db.md and a .cursor/rules/db.mdc.",
+      "facts": {
+        "isAgentRule": true
+      },
+      "expect": "product-rule"
+    },
+    {
+      "id": "launch-spec-in-drive",
+      "scenario": "The launch plan for the smart links project was written in a Google Doc and in a ChatGPT canvas, and people read whichever one they find.",
+      "facts": {
+        "isPlanForPeople": true
+      },
+      "expect": "linear-document"
+    },
+    {
+      "id": "thumbnail-export",
+      "scenario": "A thumbnail render and its source PSD were saved to Google Drive and to a Slack thread.",
+      "facts": {
+        "isFileOrMedia": true
+      },
+      "expect": "ovie-library"
+    },
+    {
+      "id": "roam-meeting-notes",
+      "scenario": "Notes from Tim's call with the label are in Roam and nobody acts on the action items.",
+      "facts": {
+        "isMeetingNotes": true
+      },
+      "expect": "meeting-notes"
+    },
+    {
+      "id": "what-needs-tim-page",
+      "scenario": "There are four status pages listing what is stuck; each is updated by hand by a different agent.",
+      "facts": {
+        "isStatus": true
+      },
+      "expect": "derived-status",
+      "from": "JOV-17774 target 2, JOV-17731"
+    },
+    {
+      "id": "merging-status-copy",
+      "scenario": "Linear shows 326 issues in Merging for over a week while their PRs on GitHub merged or closed long ago.",
+      "facts": {
+        "isStatus": true
+      },
+      "expect": "derived-status",
+      "from": "JOV-17774 target 1"
+    },
+    {
+      "id": "blocker-wins-over-personal",
+      "scenario": "Tim's personal accountant needs his signature before an agent can file the company's state report.",
+      "facts": {
+        "forTim": true,
+        "isTask": true,
+        "isPersonal": true
+      },
+      "expect": "ovie-inbox"
+    },
+    {
+      "id": "unknown-kind",
+      "scenario": "An agent wants to keep a list of favourite Midjourney prompts somewhere.",
+      "facts": {},
+      "expect": "ask-truth"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "summer-loop-needs-tim",
+      "files": {
+        "ops/agents/summer-improvement-loop/needs-tim.md": "# Asks for Tim\n- approve the new price\n"
+      },
+      "expectGap": "repo-tim-queue:ops/agents/summer-improvement-loop/needs-tim.md",
+      "from": "Jovie ops/agents/summer-improvement-loop memory"
+    },
+    {
+      "id": "gstack-todos",
+      "files": {
+        ".agents/skills/gstack/TODOS.md": "- [ ] fix the browse daemon\n"
+      },
+      "expectGap": "repo-task-list:.agents/skills/gstack/TODOS.md",
+      "from": "Jovie .agents/skills/gstack/TODOS.md"
+    },
+    {
+      "id": "gstack-rule-two-copies",
+      "files": {
+        ".claude/rules/gstack.md": "# gstack\nUse the browse daemon.\n",
+        ".cursor/rules/gstack.mdc": "# gstack\nUse the browse daemon for QA.\n"
+      },
+      "expectGap": "agent-rule-copy:gstack",
+      "from": "Jovie .claude/rules/gstack.md vs .cursor/rules/gstack.mdc"
+    },
+    {
+      "id": "agents-md-gbrain",
+      "files": {
+        "AGENTS.md": "Query gbrain before architecture (max 5).\n"
+      },
+      "expectGap": "dead-store:AGENTS.md",
+      "from": "Jovie AGENTS.md, JOV-17774 target 5"
+    },
+    {
+      "id": "status-page",
+      "files": {
+        "docs/STATUS.md": "# What needs Tim\n- nothing waiting\n"
+      },
+      "expectGap": "hand-kept-status:docs/STATUS.md",
+      "from": "JOV-17774 target 2"
+    }
+  ]
+}

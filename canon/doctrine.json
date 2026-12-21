@@ -32,6 +32,20 @@
       "owner": "Fleet"
     },
     {
+      "id": "item-homes",
+      "doc": "canon/PLACEMENT.md",
+      "side": "generation",
+      "classes": [
+        "duplicate-home",
+        "stale-copy",
+        "dead-source"
+      ],
+      "eval": "evals/doctrine/item-homes.json",
+      "decider": "guards/plugins/item-homes.mjs#decide",
+      "guard": "item-homes",
+      "owner": "Truth"
+    },
+    {
       "id": "open-standards",
       "doc": "canon/OPEN-STANDARDS.md",
       "side": "generation",
