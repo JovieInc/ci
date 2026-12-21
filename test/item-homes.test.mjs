@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { decide, evaluate, loadPolicy, metric, redGaps, run, scan, validateRegistry } from '../guards/plugins/item-homes.mjs';
+import { copiesFor, decide, evaluate, loadPolicy, metric, redGaps, renderRule, run, sameCopy, scan, validateRegistry } from '../guards/plugins/item-homes.mjs';
+import { sync } from '../scripts/rules-sync.mjs';
 
 const policy = loadPolicy();
 
@@ -99,5 +100,39 @@ test('run: no baseline warns; --update baselines today; a new stray then fails; 
   const fixed = await run({ cwd: dir });
   assert.equal(fixed.fails.length, 0);
   assert.match(fixed.warnings.join(), /1 baseline entries are now fixed/);
+  rmSync(dir, { recursive: true });
+});
+
+test('generated rules: each repo gets the shared body plus only its own blocks', () => {
+  const [rule] = policy.generatedRules;
+  const jovie = renderRule(rule, 'JovieInc/Jovie', 'a'.repeat(40));
+  const summer = renderRule(rule, 'jovieinc/summer-config', 'b'.repeat(40));
+  assert.match(jovie, /^---\ndescription: .+\nalwaysApply: true\n---\n\n<!-- Generated from JovieInc\/ci@a{40} canon\/rules\/capy-autonomy\.md/);
+  assert.match(jovie, /pnpm pr:open/);
+  assert.doesNotMatch(jovie, /company-size-local/);
+  assert.match(summer, /company-size-local\.sh/);
+  assert.doesNotMatch(summer, /pnpm pr:open|<!-- only|<!-- end/);
+  for (const text of [jovie, summer]) assert.match(text, /never enter git\./);
+  assert.ok(sameCopy(jovie, renderRule(rule, 'JovieInc/Jovie', 'c'.repeat(40))), 'only the stamp differs');
+  assert.deepEqual(copiesFor('JovieInc/ci'), []);
+});
+test('generated rules: a fresh copy is clean; a hand edit or a missing copy is a stray', () => {
+  const [rule] = policy.generatedRules;
+  const path = '.cursor/rules/capy-autonomy.mdc';
+  const dir = repo({ [path]: renderRule(rule, 'JovieInc/Jovie', 'd'.repeat(40)) });
+  assert.deepEqual(scan(dir, policy, undefined, 'JovieInc/Jovie'), []);
+  writeFileSync(join(dir, path), readFileSync(join(dir, path), 'utf8') + '- One more routine step.\n');
+  assert.deepEqual(scan(dir, policy, undefined, 'JovieInc/Jovie'), [`generated-rule-copy:${path}`]);
+  rmSync(join(dir, path));
+  assert.deepEqual(scan(dir, policy, undefined, 'JovieInc/Jovie'), [`generated-rule-copy:${path}`]);
+  assert.deepEqual(scan(dir, policy, undefined, 'JovieInc/ci'), []);
+  rmSync(dir, { recursive: true });
+});
+test('rules-sync: --write renders the copies and the check then passes', () => {
+  const dir = repo({ '.capy/rules/autonomy.md': 'hand kept\n' });
+  assert.deepEqual(sync({ root: dir, repo: 'JovieInc/summer-config', sha: 'e'.repeat(40) }).results.map((r) => r.state), ['drift']);
+  sync({ root: dir, repo: 'JovieInc/summer-config', sha: 'e'.repeat(40), write: true });
+  assert.deepEqual(sync({ root: dir, repo: 'JovieInc/summer-config', sha: 'f'.repeat(40) }).results.map((r) => r.state), ['ok']);
+  assert.match(readFileSync(join(dir, '.capy/rules/autonomy.md'), 'utf8'), /JovieInc\/ci@e{40}/);
   rmSync(dir, { recursive: true });
 });

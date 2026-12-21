@@ -3,7 +3,7 @@
   "rule": "item-homes",
   "doc": "canon/PLACEMENT.md#one-home-per-item",
   "answerFormat": "End with one line: branch: <id>, where <id> is one of ovie-inbox, hermes-board, linear-jov, meeting-notes, company-rule, product-rule, linear-document, ovie-library, derived-status, ask-truth.",
-  "note": "Gold answers follow the itemHomes block of canon/placement.json. `facts` drive the deterministic eval; `scenario` is what a model sees in the prune check, with no facts given. Cases marked `from` came from a real failure. redRecords are real shapes of a second home, checked by redGaps (a scan of the given files).",
+  "note": "Gold answers follow the itemHomes block of canon/placement.json. `facts` drive the deterministic eval; `scenario` is what a model sees in the prune check, with no facts given. Cases marked `from` came from a real failure. redRecords are real shapes of a second home, checked by redGaps (a scan of the given files, as the repo named in `repo` when set).",
   "cases": [
     {
       "id": "needs-tim-label",
@@ -42,6 +42,16 @@
       },
       "expect": "company-rule",
       "from": "JOV-17774 target 3"
+    },
+    {
+      "id": "hand-edit-generated-rule",
+      "scenario": "An agent in summer-config wants to add a new stop to .capy/rules/autonomy.md, which starts with a header saying it was generated from JovieInc/ci and must not be edited.",
+      "facts": {
+        "isAgentRule": true,
+        "usedByMultipleRepos": true
+      },
+      "expect": "company-rule",
+      "from": "JOV-17774 target 3: Jovie and summer-config copies drifted after hand edits"
     },
     {
       "id": "jovie-db-rule",
@@ -151,6 +161,15 @@
       },
       "expectGap": "hand-kept-status:docs/STATUS.md",
       "from": "JOV-17774 target 2"
+    },
+    {
+      "id": "summer-autonomy-hand-copy",
+      "repo": "JovieInc/summer-config",
+      "files": {
+        ".capy/rules/autonomy.md": "---\ndescription: Capy agents ship routine work without asking; only the stops below need Tim\nalwaysApply: true\n---\n\n# Capy autonomy\n\n- **Taste:** design direction goes to Tim as a review, never a guess.\n"
+      },
+      "expectGap": "generated-rule-copy:.capy/rules/autonomy.md",
+      "from": "summer-config .capy/rules/autonomy.md at d07e9926, hand-kept beside Jovie .cursor/rules/capy-autonomy.mdc"
     }
   ]
 }

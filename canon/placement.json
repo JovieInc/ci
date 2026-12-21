@@ -281,6 +281,24 @@
         "replacement": "Repo canon for rules, Linear for decisions and coordination."
       }
     ],
+    "generatedRules": [
+      {
+        "id": "capy-autonomy",
+        "source": "canon/rules/capy-autonomy.md",
+        "description": "Capy and Cursor agents ship routine work without asking; only the stops below need Tim",
+        "copies": [
+          {
+            "repo": "JovieInc/Jovie",
+            "path": ".cursor/rules/capy-autonomy.mdc"
+          },
+          {
+            "repo": "JovieInc/summer-config",
+            "path": ".capy/rules/autonomy.md"
+          }
+        ]
+      }
+    ],
+    "generatedRulesNote": "Company rules (branch company-rule) written once under canon/rules/ and rendered into each consumer. `<!-- only <owner/repo> -->` ... `<!-- end -->` blocks in a source render only into that repo. Copies carry a generated-from header; scripts/rules-sync.mjs writes or checks them and the generated-rule-copy stray counts any copy that differs.",
     "strays": [
       {
         "id": "repo-task-list",
@@ -313,6 +331,12 @@
           ".agents/rules"
         ],
         "why": "The same rule in two rule folders, neither pointing at the other, drifts."
+      },
+      {
+        "id": "generated-rule-copy",
+        "kind": "rule",
+        "generatedRules": true,
+        "why": "A company rule copy that differs from its JovieInc/ci canon (hand-edited, stale or missing) is a second home for the rule. Change canon/rules/ and regenerate with scripts/rules-sync.mjs."
       },
       {
         "id": "dead-store",

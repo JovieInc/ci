@@ -12,6 +12,9 @@
 // only new strays fail and the list only shrinks. `--update` writes it; a
 // missing baseline warns with the counts. Stale runtime copies (a Linear status
 // that disagrees with GitHub) are counted by the owning sync, not here.
+// Company rules live once under canon/rules/ (itemHomes.generatedRules);
+// renderRule() is the generator scripts/rules-sync.mjs writes into each
+// consumer, and a copy that differs from it is a generated-rule-copy stray.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +25,34 @@ export const name = 'item-homes';
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const POLICY_PATH = join(HERE, '../../canon/placement.json');
 export const loadPolicy = () => JSON.parse(readFileSync(POLICY_PATH, 'utf8')).itemHomes;
+const CI_ROOT = join(HERE, '../..');
+const ONLY = /^<!-- only (\S+) -->\n([\s\S]*?)^<!-- end -->\n/gm;
+const SHA = /JovieInc\/ci@[0-9a-f]{7,40}/g;
+
+/** The copy of a canon rule for one repo, stamped with the ci commit it came from. */
+export function renderRule(rule, repo, sha, root = CI_ROOT) {
+  const src = readFileSync(join(root, rule.source), 'utf8');
+  const body = src.replace(ONLY, (_, r, block) => (r.toLowerCase() === repo.toLowerCase() ? block : ''));
+  return `---\ndescription: ${rule.description}\nalwaysApply: true\n---\n\n<!-- Generated from JovieInc/ci@${sha} ${rule.source} by scripts/rules-sync.mjs. Do not edit: change the canon in JovieInc/ci and regenerate. -->\n\n${body}`;
+}
+
+/** Copies a repo must carry: [{ rule, path }]. */
+export const copiesFor = (repo, policy = loadPolicy()) =>
+  repo ? (policy.generatedRules ?? []).flatMap((rule) => rule.copies.filter((c) => c.repo.toLowerCase() === repo.toLowerCase()).map((c) => ({ rule, path: c.path }))) : [];
+
+/** A copy matches when it equals the render, whatever ci commit stamped it. */
+export const sameCopy = (a, b) => a !== null && b !== null && a.replace(SHA, 'JovieInc/ci@') === b.replace(SHA, 'JovieInc/ci@');
+
+/** owner/repo of the checkout: GITHUB_REPOSITORY, else the origin remote. */
+export function repoOf(cwd) {
+  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return url.replace(/\.git$/, '').split(/[/:]/).slice(-2).join('/');
+  } catch {
+    return null;
+  }
+}
 
 /** First branch whose `when` facts all hold (missing facts count as false). */
 export function decide(facts, policy = loadPolicy()) {
@@ -46,7 +77,14 @@ export function validateRegistry(policy = loadPolicy()) {
   for (const s of policy.strays) {
     if (!s.kind || !s.why) errors.push(`itemHomes stray ${s.id} needs kind and why`);
     if (s.deadStore && !stores.has(s.deadStore)) errors.push(`itemHomes stray ${s.id} names unknown dead store ${s.deadStore}`);
-    if (!s.path && !s.ruleDirs && !s.deadStore) errors.push(`itemHomes stray ${s.id} has no signature`);
+    if (!s.path && !s.ruleDirs && !s.deadStore && !s.generatedRules) errors.push(`itemHomes stray ${s.id} has no signature`);
+  }
+  for (const g of policy.generatedRules ?? []) {
+    if (!existsSync(join(CI_ROOT, g.source))) errors.push(`itemHomes generated rule ${g.id} source ${g.source} is missing`);
+    if (!g.copies?.length) errors.push(`itemHomes generated rule ${g.id} has no copies`);
+    const repos = new Set((g.copies ?? []).map((c) => c.repo.toLowerCase()));
+    const text = existsSync(join(CI_ROOT, g.source)) ? readFileSync(join(CI_ROOT, g.source), 'utf8') : '';
+    for (const m of text.matchAll(ONLY)) if (!repos.has(m[1].toLowerCase())) errors.push(`itemHomes generated rule ${g.id} has a block for unregistered repo ${m[1]}`);
   }
   return errors;
 }
@@ -107,7 +145,7 @@ function ruleCopies(files, dirs, cwd) {
 }
 
 /** Every stray in the repo, as "<stray id>:<path or rule stem>". */
-export function scan(cwd, policy = loadPolicy(), files = listFiles(cwd)) {
+export function scan(cwd, policy = loadPolicy(), files = listFiles(cwd), repo = repoOf(cwd)) {
   const ignored = (f) => policy.ignore.some((i) => (i.endsWith('/') ? f.startsWith(i) : f === i));
   const live = files.filter((f) => !ignored(f));
   const stores = Object.fromEntries((policy.deadStores ?? []).map((s) => [s.id, new RegExp(s.pattern, s.flags ?? '')]));
@@ -118,6 +156,11 @@ export function scan(cwd, policy = loadPolicy(), files = listFiles(cwd)) {
       for (const f of live) if (re.test(f)) strays.push(`${s.id}:${f}`);
     } else if (s.ruleDirs) {
       for (const stem of ruleCopies(live, s.ruleDirs, cwd)) strays.push(`${s.id}:${stem}`);
+    } else if (s.generatedRules) {
+      for (const { rule, path } of copiesFor(repo, policy)) {
+        const have = files.includes(path) ? readText(join(cwd, path)) : null;
+        if (!sameCopy(have, renderRule(rule, repo, '0000000'))) strays.push(`${s.id}:${path}`);
+      }
     } else if (s.deadStore) {
       const re = stores[s.deadStore];
       for (const f of live) {
@@ -137,7 +180,7 @@ export function redGaps(red) {
       mkdirSync(dirname(join(dir, p)), { recursive: true });
       writeFileSync(join(dir, p), body);
     }
-    return scan(dir);
+    return scan(dir, loadPolicy(), listFiles(dir), red.repo ?? null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

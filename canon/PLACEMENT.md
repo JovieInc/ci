@@ -97,6 +97,28 @@ the home wins.
 A copy outside the home is allowed only as a pointer (it names the home) or as
 a generated derivative with a drift check. Anything else is a stray.
 
+### Company rules: one source, generated copies
+
+A rule agents follow in two or more repos is written once under
+`canon/rules/` and registered in `itemHomes.generatedRules` with every copy
+it renders into (repo and path). Today: `canon/rules/capy-autonomy.md`, the
+Capy autonomy rules, rendered into Jovie `.cursor/rules/capy-autonomy.mdc` and
+summer-config `.capy/rules/autonomy.md`. Lines that only hold in one repo sit
+in `<!-- only <owner/repo> -->` ... `<!-- end -->` blocks in the source.
+
+Each copy starts with its frontmatter, then a `Generated from
+JovieInc/ci@<sha> ... Do not edit` header. Change the rule in the canon, then
+regenerate each consumer from a ci checkout at the pin it ships:
+
+```sh
+node scripts/rules-sync.mjs --root <consumer checkout> --repo <owner/repo> --write
+```
+
+Without `--write` the script is the drift check: it exits 1 when a copy is
+missing or differs from the render (the stamped sha is not compared). The
+item-homes guard counts the same thing as the `generated-rule-copy` stray, so
+a hand-edited copy is a new stray in the consumer's Company guards run.
+
 ### The metric: duplicate homes
 
 Duplicate homes = the kinds of item with at least one stray, plus the stale
@@ -108,6 +130,9 @@ copies. The guard counts the strays a repo can prove:
 - `agent-rule-copy`: the same rule stem in two of `.claude/rules`,
   `.cursor/rules`, `.capy/rules`, `.agents/rules` with neither naming the
   other's path;
+- `generated-rule-copy`: a registered copy of a `canon/rules/` rule that is
+  missing or differs from its render (the consumer's repo comes from
+  `GITHUB_REPOSITORY`, else the origin remote);
 - `dead-store`: a reference to a store in `deadStores` (GBrain: its Supabase
   project answers "tenant not found" since 2026-12-21).
 
