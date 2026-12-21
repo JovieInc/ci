@@ -1,0 +1,58 @@
+[
+  {
+    "provider": "acrcloud",
+    "unit": "recognition",
+    "unitUsd": null,
+    "source": "https://www.acrcloud.com/pricing/",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "spotify",
+    "unit": "request",
+    "unitUsd": null,
+    "source": "https://developer.spotify.com/documentation/web-api/concepts/rate-limits",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "musicbrainz",
+    "unit": "request",
+    "unitUsd": null,
+    "source": "https://musicbrainz.org/doc/MusicBrainz_API",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "stripe-test",
+    "unit": "request",
+    "unitUsd": 0,
+    "source": "https://docs.stripe.com/testing",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "resend",
+    "unit": "overage-email",
+    "unitUsd": 0.0009,
+    "source": "https://resend.com/pricing",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "vercel",
+    "unit": "fluid-invocation",
+    "unitUsd": 0.0000006,
+    "source": "https://vercel.com/docs/functions/usage-and-pricing",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "cloudflare",
+    "unit": "workers-standard-overage-request",
+    "unitUsd": 0.0000003,
+    "source": "https://developers.cloudflare.com/workers/platform/pricing/",
+    "checked": "2026-12-13"
+  },
+  {
+    "provider": "capy",
+    "unit": "overage-machine-hour-4gb",
+    "unitUsd": 0.1,
+    "source": "https://capy.ai/pricing",
+    "checked": "2026-12-13"
+  }
+]
