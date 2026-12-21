@@ -280,6 +280,44 @@
         "valueDecays": true
       },
       "expect": "build-now"
+    },
+    {
+      "id": "move-fast-search-native",
+      "scenario": "An agent is about to ship a TypeScript lockfile checker that runs on every PR and takes 180 s; nobody has looked for a native port.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true
+      },
+      "expect": "search-native"
+    },
+    {
+      "id": "move-fast-native-found",
+      "scenario": "The search found a Rust tool that does the same check in 6 s on our repo and covers every rule we use.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true,
+        "searchedNative": true
+      },
+      "expect": "ship-fastest"
+    },
+    {
+      "id": "move-fast-budget-spent",
+      "scenario": "Two hours (20% of a ten-hour build) went into the search and no native port covers our rules.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true,
+        "searchBudgetSpent": true
+      },
+      "expect": "ship-fastest"
+    },
+    {
+      "id": "move-fast-one-off",
+      "scenario": "A one-off migration script runs once against a test database.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": false
+      },
+      "expect": "ship-fastest"
     }
   ],
   "redRecords": [
@@ -516,6 +554,113 @@
         "trigger": "model-released"
       },
       "expectGap": "verified win parked"
+    },
+    {
+      "id": "record-impl-no-native-search",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 0,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "msPerRun": 180000
+        },
+        "frontierWatch": true
+      },
+      "expectGap": "without looking for a native port"
+    },
+    {
+      "id": "record-impl-slower-shipped",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "msPerRun": 180000
+        },
+        "alternatives": [
+          {
+            "name": "rust-lockfile-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": true,
+            "msPerRun": 6000
+          }
+        ]
+      },
+      "expectGap": "ships a slower implementation"
+    },
+    {
+      "id": "record-impl-unbenchmarked",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "native": false
+        },
+        "alternatives": [
+          {
+            "name": "go-check",
+            "native": true,
+            "benchmarked": false
+          }
+        ],
+        "frontierWatch": true
+      },
+      "expectGap": "without a per-run benchmark"
+    },
+    {
+      "id": "record-impl-search-overran",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 6,
+        "chosen": {
+          "name": "rust-check",
+          "native": true,
+          "msPerRun": 6000
+        },
+        "alternatives": [
+          {
+            "name": "rust-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": true,
+            "msPerRun": 6000
+          }
+        ]
+      },
+      "expectGap": "ran past 20%"
+    },
+    {
+      "id": "record-impl-no-watch",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-check",
+          "msPerRun": 90000
+        },
+        "alternatives": [
+          {
+            "name": "go-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": false,
+            "msPerRun": 4000
+          }
+        ]
+      },
+      "expectGap": "without a frontier-watch entry"
     }
   ]
 }

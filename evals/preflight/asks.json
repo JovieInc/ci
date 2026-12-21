@@ -529,6 +529,19 @@
           "tech-credit"
         ]
       }
+    },
+    {
+      "id": "slow-repeated-step",
+      "ask": "Write a TypeScript script that checks every package's license on each PR",
+      "source": "canon/BUILD-WHERE-ACCELERATED.md rule 10 (Tim, Dec 21: \"find the fucking Go or Rust port\")",
+      "expect": {
+        "kinds": [
+          "tooling"
+        ],
+        "answers": [
+          "fastest-implementation"
+        ]
+      }
     }
   ]
 }

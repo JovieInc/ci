@@ -71,6 +71,20 @@ customers reached every day.
    - Offer experiments, golden-path fixes and anything on the revenue path are
      never parked.
 
+10. **Move fast: the fastest implementation by default.** Tim, 2026-12-21:
+   "company-wide, like, mandate move fucking fast"; "rather than shipping
+   something, on TypeScript for 180 seconds, it's worth it to spend the extra
+   20% of time to find the fucking Go or Rust port, that does it in 6 seconds."
+   - Anything that runs repeatedly (a CI step, an agent pipeline step, a script
+     run per PR or per packet) uses the fastest implementation that covers what
+     we need, benchmarked on our work (`Implementation: <name> <ms per run>`).
+   - Before shipping a slow one, spend up to 20% of its build time looking for a
+     native port (Go, Rust, a compiled tool). Past that budget, ship the fastest
+     found and put the step on frontier watch (rule 6).
+   - A one-off run needs no search.
+   - Moving fast never means skipping required checks, and never pausing work:
+     reprioritize instead, and run independent lanes in parallel.
+
 A new paid plan is still spend (`canon/SPEND-ASKS.md`).
 
 Ratchet: the checks apply to new choices and PRs only.

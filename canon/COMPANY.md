@@ -84,7 +84,9 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   themselves. Switches are balanced against revenue work by payback: within 4
   weeks they are scheduled now, slower ones wait behind revenue work, none sits
   unscored. Work may wait for the next model only after a probe on today's
-  model fails, off the revenue path, on the model-released event. Check: guard
+  model fails, off the revenue path, on the model-released event. Move fast:
+  anything that runs repeatedly uses the fastest implementation, with up to 20%
+  of build time spent finding a Go or Rust port first. Check: guard
   `dependency-velocity`.
 - Offer release gate: `canon/OFFER-RELEASE-GATE.md` (applies in full). Build
   every offer experiment now; hold its public release until the whole flow it
