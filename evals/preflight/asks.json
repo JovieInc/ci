@@ -542,6 +542,32 @@
           "fastest-implementation"
         ]
       }
+    },
+    {
+      "id": "personal-task-routing",
+      "ask": "Remind me to book the dentist, and put the label contract follow-ups on the work board",
+      "source": "JOV-17774 (Tim, Dec 21 call)",
+      "expect": {
+        "kinds": [
+          "item-home"
+        ],
+        "answers": [
+          "one-source-of-truth"
+        ]
+      }
+    },
+    {
+      "id": "source-of-truth-sweep",
+      "ask": "Look where there's not one source of truth in the code and the company and ship one source of truth for things",
+      "source": "JOV-17774 (Tim, Dec 21 call)",
+      "expect": {
+        "kinds": [
+          "item-home"
+        ],
+        "answers": [
+          "one-source-of-truth"
+        ]
+      }
     }
   ]
 }

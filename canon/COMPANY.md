@@ -30,8 +30,8 @@ Pointer line every repo AGENTS.md must contain (checked by `guards/run.mjs`):
 
 Data lives in runtime stores; git holds behaviour. Wins, receipts, proof stats,
 metric and capacity snapshots, evidence, handoff notes and generated daily
-baselines are data: write them to the runtime store (Summer store, gbrain,
-Linear, Ovie DB or the capacity feed) through its API or CLI, never through a
+baselines are data: write them to the runtime store (Summer store, Linear,
+Ovie DB or the capacity feed) through its API or CLI, never through a
 PR. Registries that define behaviour stay in git, and a row changes only when
 the behaviour changes, never as a log. The `data-paths` plugin
 (`guards/plugins/data-paths.mjs`) fails a PR whose diff is only data paths or

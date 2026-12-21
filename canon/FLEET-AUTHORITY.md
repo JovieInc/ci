@@ -47,7 +47,7 @@ for permission. This includes:
   the normal gates (CI and the merge queue still apply; this policy does not
   waive any check);
 - running local commands and the repo's tooling, dogfooding, QA, benchmarks;
-- internal comms: mesh, Slack in internal channels, Linear updates, gbrain writes;
+- internal comms: mesh, Slack in internal channels, Linear updates;
 - reassigning, splitting and re-prioritizing work among agents;
 - reversible configuration and instruction changes inside the agent's own scope.
 

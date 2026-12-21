@@ -1,0 +1,18 @@
+{
+  "strays": [
+    "dead-store:canon/AUTOMATION.md",
+    "dead-store:canon/PUBLIC-APP-CERTIFICATION.md",
+    "dead-store:canon/preflight/ask-kinds.jsonl",
+    "dead-store:canon/preflight/limits.jsonl",
+    "dead-store:canon/resources.json",
+    "dead-store:canon/tooling.json",
+    "dead-store:canon/update-policy.json",
+    "dead-store:certify/buyer/judge.mjs",
+    "dead-store:certify/privacy/privacy-rules.mjs",
+    "dead-store:evals/preflight/asks.json",
+    "dead-store:guards/plugins/tracker-registry.mjs",
+    "dead-store:templates/public-app/skeleton/certification/tracker-registry.json",
+    "dead-store:test/certify/buyer.test.mjs",
+    "dead-store:test/certify/judge.test.mjs"
+  ]
+}
