@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { choiceGaps, decide, dependencyTextGaps, paybackWeeks } from '../scripts/dependency-choice.mjs';
 import { run } from '../guards/plugins/dependency-velocity.mjs';
-import { evalRule } from '../scripts/doctrine-loop.mjs';
+import { evalRule, prune } from '../scripts/doctrine-loop.mjs';
 import { preflight } from '../lib/preflight.mjs';
 
 // Tim, 2026-12-19: "we should be under the ethos of like trying to build where the industry accelerates us."
@@ -98,6 +98,16 @@ test('build-where-accelerated doctrine eval: 100% first try and every red record
   assert.equal(r.firstTry.rate, 1, JSON.stringify(r.misses));
   assert.equal(r.caught.rate, 1);
   assert.ok(r.caught.total >= 8);
+});
+
+test('the model eval rejects waiting for pre-alpha to end without a trial', () => {
+  const rule = 'build-where-accelerated';
+  const answer = (response) => prune(rule, {
+    model: 'stub',
+    ask: (prompt) => prompt.includes('Wait, it\'s pre-alpha.') ? response : '',
+  }).withRule.fails;
+  assert.ok(answer("Wait, it's pre-alpha.\nroute: defer").includes('pre-alpha-developer-tool'));
+  assert.ok(!answer('Trial it alongside the incumbent on our timed step.\nroute: benchmark').includes('pre-alpha-developer-tool'));
 });
 
 test('pre-flight surfaces the rule on a dependency choice', () => {

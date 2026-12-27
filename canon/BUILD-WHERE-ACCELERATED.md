@@ -20,9 +20,13 @@ customers reached every day.
    An unmaintained or slow-moving pick needs a named reason.
 2. **Measure each step.** Each step in an agent pipeline records its per-run
    latency, so a slow library shows up as a number.
-3. **Switch to faster drop-ins.** When a faster drop-in exists (a Rust or Go
-   rewrite, a native port), benchmark it on our work. If it is faster and
-   covers what we use, switch now (`canon/FLIP-THE-SWITCH.md`).
+3. **Trial new developer tools; switch on evidence.** New is a reason to try
+   it, not to wait. For a candidate drop-in (including a Rust or Go port), run
+   a time-boxed trial on real work alongside today's tool, even if the
+   candidate is pre-alpha. If it wins and covers what we use, switch under
+   rule 8 and `canon/FLIP-THE-SWITCH.md`. Keep today's tool in required checks
+   until the candidate matches it, including on planted faults; never weaken
+   a check.
 4. **No incumbency bias.** "We already have it" or "we know it" is never the
    reason to keep a slower or worse tool. Keep one only for a reason you can
    name, such as a missing feature or a correctness gap.
@@ -35,8 +39,11 @@ customers reached every day.
    and techniques. Humans stay only on taste and the reserved list.
 6. **Frontier watch, on events.** When a new technique, tool or library lands
    that could beat ours (the native TypeScript checker for verification, say),
-   it enters the registry for its area as an event; agents benchmark it against
-   what we run and adopt it under rule 3 if it wins. No timers.
+   it enters the registry for its area as an event. For developer tools, new
+   is a reason to try it, not to wait: tie it to a step we already run and have
+   timed, then trial it under rule 3. No timed step means record the candidate
+   and stop. On Jovie, follow [the tool-trial rules](https://linear.app/jovie/issue/JOV-10090),
+   including yielding to signup, checkout and launch work on Gem. No timers.
 7. **Dependencies upgrade themselves.** Every repo runs the company auto-update
    policy (`canon/update-policy.json`, guard `auto-update`): latest stable after
    its compatibility checks, security patches in their fast lane. If nobody

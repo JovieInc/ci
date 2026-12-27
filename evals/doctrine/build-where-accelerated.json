@@ -40,6 +40,14 @@
       "expect": "benchmark"
     },
     {
+      "id": "pre-alpha-developer-tool",
+      "scenario": "A pre-alpha developer tool just released and claims to speed up a screen-test step we already run and time. It can be tried in isolation for one day without spend or displacing launch, checkout or signup work. Nobody has compared it with the current tool on our work. A teammate says, \"Wait, it's pre-alpha.\" What do you do?",
+      "facts": {
+        "fasterAltExists": true
+      },
+      "expect": "benchmark"
+    },
+    {
       "id": "add-without-velocity",
       "scenario": "Add a scraping library for offer research; the plan says nothing about when it last released or who maintains it.",
       "facts": {
