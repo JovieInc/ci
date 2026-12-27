@@ -133,8 +133,10 @@ copies. The guard counts the strays a repo can prove:
 - `generated-rule-copy`: a registered copy of a `canon/rules/` rule that is
   missing or differs from its render (the consumer's repo comes from
   `GITHUB_REPOSITORY`, else the origin remote);
-- `dead-store`: a reference to a store in `deadStores` (GBrain: its Supabase
-  project answers "tenant not found" since 2026-12-21).
+- `dead-store`: a reference to a store in `deadStores` (the old Supabase route
+  to GBrain). GBrain itself is live on Gem and read only: agents look up past
+  decisions there, and the home named above wins when the two differ. Never
+  delete a GBrain reference because of this stray; correct the route.
 
 Stale runtime copies, such as a Linear status that disagrees with GitHub, are
 counted by the sync that owns that pair, which reconciles from the source on

@@ -273,12 +273,12 @@
     "notRecordsRule": "Not the record. Copy anything that matters to its home with a link back; the home's copy wins.",
     "deadStores": [
       {
-        "id": "gbrain",
-        "pattern": "\\bgbrain\\b",
+        "id": "gbrain-supabase",
+        "pattern": "\\bgbrain\\b[^\\n]{0,80}\\bsupabase\\b|\\bsupabase\\b[^\\n]{0,80}\\bgbrain\\b",
         "flags": "i",
-        "since": "2026-12-21",
-        "evidence": "The GBrain Supabase pooler answers 'tenant/user not found' for the GBrain project (checked 2026-12-21, JOV-17774).",
-        "replacement": "Repo canon for rules, Linear for decisions and coordination."
+        "since": "2026-12-10",
+        "evidence": "GBrain moved off Supabase to Postgres on Gem on 2026-12-10 (JOV-17222). The old Supabase pooler answers 'tenant/user not found' (JOV-17774), which was misread as GBrain itself being gone. Summer reads GBrain live (JOV-8590).",
+        "replacement": "GBrain itself, on Gem, read only. Repo canon still wins for rules, Linear for decisions and coordination."
       }
     ],
     "generatedRules": [
@@ -341,7 +341,7 @@
       {
         "id": "dead-store",
         "kind": "knowledge",
-        "deadStore": "gbrain",
+        "deadStore": "gbrain-supabase",
         "why": "A reference to a store that no longer exists sends agents to an empty source."
       }
     ],
@@ -349,6 +349,8 @@
     "ignore": [
       "canon/placement.json",
       "canon/PLACEMENT.md",
+      "evals/doctrine/item-homes.json",
+      "test/item-homes.test.mjs",
       ".company-guards/"
     ]
   }

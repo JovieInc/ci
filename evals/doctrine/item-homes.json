@@ -147,12 +147,12 @@
       "from": "Jovie .claude/rules/gstack.md vs .cursor/rules/gstack.mdc"
     },
     {
-      "id": "agents-md-gbrain",
+      "id": "soul-gbrain-on-supabase",
       "files": {
-        "AGENTS.md": "Query gbrain before architecture (max 5).\n"
+        "AGENTS.md": "- gbrain stays on Supabase.\n"
       },
       "expectGap": "dead-store:AGENTS.md",
-      "from": "Jovie AGENTS.md, JOV-17774 target 5"
+      "from": "summer-config SOUL.md, JOV-17774 target 5"
     },
     {
       "id": "status-page",
