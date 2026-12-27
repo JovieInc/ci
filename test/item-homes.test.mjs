@@ -56,7 +56,7 @@ test('deliberate red: task list, Tim queue, status page, rule copy and dead stor
     'docs/STATUS.md': 'green',
     '.claude/rules/gstack.md': 'one',
     '.cursor/rules/gstack.mdc': 'two',
-    'AGENTS.md': 'Query GBrain first.',
+    'AGENTS.md': 'GBrain runs on Supabase.',
   });
   assert.deepEqual(scan(dir).sort(), [
     'agent-rule-copy:gstack',
@@ -67,8 +67,17 @@ test('deliberate red: task list, Tim queue, status page, rule copy and dead stor
   ]);
   rmSync(dir, { recursive: true });
 });
+test('scan: telling agents to read GBrain is not a stray, only its old Supabase route is', () => {
+  const dir = repo({
+    'AGENTS.md': 'Query GBrain before architecture (max 5).',
+    'docs/db.md': 'Supabase holds nothing now.\nGBrain runs on Gem.',
+    'docs/old.md': 'The Supabase-backed gbrain pool.',
+  });
+  assert.deepEqual(scan(dir), ['dead-store:docs/old.md']);
+  rmSync(dir, { recursive: true });
+});
 test('scan: the policy file and the baseline never count as strays', () => {
-  const dir = repo({ 'canon/placement.json': '{"gbrain": 1}', '.company-guards/item-homes-baseline.json': '{"strays":["dead-store:x"]}' });
+  const dir = repo({ 'canon/placement.json': '{"gbrain": "supabase"}', '.company-guards/item-homes-baseline.json': '{"strays":["dead-store:x"]}' });
   assert.deepEqual(scan(dir), []);
   rmSync(dir, { recursive: true });
 });
@@ -85,7 +94,7 @@ test('ratchet: baselined strays pass, new strays fail with their home, fixed one
 });
 
 test('run: no baseline warns; --update baselines today; a new stray then fails; --update never adds it', async () => {
-  const dir = repo({ 'AGENTS.md': 'gbrain' });
+  const dir = repo({ 'AGENTS.md': 'gbrain on supabase' });
   const first = await run({ cwd: dir });
   assert.equal(first.fails.length, 0);
   assert.match(first.warnings[0], /no baseline; duplicate homes: 1 kinds, 1 strays/);
