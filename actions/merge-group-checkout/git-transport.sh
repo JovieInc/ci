@@ -9,7 +9,7 @@ GIT_TRANSPORT_EXIT=75
 export GIT_HTTP_LOW_SPEED_LIMIT=${GIT_HTTP_LOW_SPEED_LIMIT:-1024}
 export GIT_HTTP_LOW_SPEED_TIME=${GIT_HTTP_LOW_SPEED_TIME:-45}
 git_transport_delays=(5 10 20 40 60 60 60 60 60 60 60)
-git_transport_pattern='failed to connect to|could not resolve host|connection (timed out|reset|refused)|operation timed out|operation too slow|timed out after|rpc failed|early eof|unexpected disconnect|remote end hung up|returned error: (5[0-9][0-9]|429|408)|http/2 stream [0-9]+ was not closed cleanly|empty reply from server|recv failure|send failure|transfer closed with|ssl_error|ssl connect error|tls connection|gnutls_handshake|could not fetch .* from promisor remote|index-pack failed|internal server error|service unavailable|bad gateway|gateway time-?out|too many requests|remote: .*(unavailable|try again)'
+git_transport_pattern='failed to connect to|could not resolve host|connection (timed out|reset|refused)|operation timed out|operation too slow|timed out after|rpc failed|early eof|protocol error: bad pack header|unexpected disconnect|remote end hung up|returned error: (5[0-9][0-9]|429|408)|http/2 stream [0-9]+ was not closed cleanly|empty reply from server|recv failure|send failure|transfer closed with|ssl_error|ssl connect error|tls connection|gnutls_handshake|could not fetch .* from promisor remote|index-pack failed|internal server error|service unavailable|bad gateway|gateway time-?out|too many requests|remote: .*(unavailable|try again)'
 
 git_transport_auth() {
   export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
