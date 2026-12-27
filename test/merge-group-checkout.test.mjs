@@ -63,6 +63,10 @@ if [[ -n "$kind" ]]; then
     echo 'error: RPC failed; HTTP/2 stream was not closed cleanly: CANCEL' >&2
     exit 128
   fi
+  if [[ "$kind" == objects && "$FAIL_OBJECTS" == pack-header && "$count" == 0 ]]; then
+    echo 'fatal: protocol error: bad pack header' >&2
+    exit 128
+  fi
   if [[ "$kind" == checkout && "$FAIL_CHECKOUT" == always ]]; then
     echo 'fatal: could not fetch requested blob from promisor remote' >&2
     exit 128
@@ -187,6 +191,15 @@ test('a connect outage retries with backoff for the whole default budget, then e
   assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\n'.repeat(12));
   assert.match(result.stderr, /retrying in 60s/);
   assert.equal(readFileSync(f.output, 'utf8'), '');
+});
+
+test('a download cut off with a bad pack header is retried', t => {
+  const f = fixture(t);
+  const result = f.run({ FAIL_OBJECTS: 'pack-header' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(readFileSync(f.calls, 'utf8'), 'metadata\nobjects\nobjects\ncheckout\n');
+  assert.match(result.stderr, /selected-blobs attempt 1 exited 128; retrying in 5s/);
+  assert.match(result.stderr, /selected-blobs succeeded on attempt 2/);
 });
 
 test('a non-transport Git error fails fast with its own status and no retry', t => {
