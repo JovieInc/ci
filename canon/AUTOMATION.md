@@ -66,6 +66,8 @@ check it out."
 
 ## Needs Tim (the reserved list)
 
+Before any ask reaches him it goes up `canon/ASK-LADDER.md` (applies in full).
+
 Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you." Only
 these three go to him, or through Summer to him. Prepare the result first, ask
 once, with screenshots and buttons, and finish everything else meanwhile.
