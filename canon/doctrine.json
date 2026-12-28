@@ -171,6 +171,23 @@
         "gate-changed"
       ],
       "onEvent": "when a flow's certification passes or an experiment's certifyBy date passes, run `node scripts/offer-gate.mjs check` on each open offer experiment: release the certified ones (outreach drafts go to Tim), open one repair job per overdue flow"
+    },
+    {
+      "id": "ask-ladder",
+      "doc": "canon/ASK-LADDER.md",
+      "side": "generation",
+      "classes": [
+        "asked-tim-too-early",
+        "stuck-without-escalation",
+        "silent-wait-on-tim"
+      ],
+      "eval": "evals/doctrine/ask-ladder.json",
+      "decider": "scripts/ask-ladder.mjs#decide",
+      "owner": "Inbox",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "when the inbox coverage gate moves, run `node scripts/ask-ladder.mjs lint` on each open question for Tim; send the ones a lower step can settle back down with the notes"
     }
   ]
 }

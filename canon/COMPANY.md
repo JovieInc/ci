@@ -45,6 +45,11 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   Correctness calls ship on green without asking; check an ask with
   `lib/tim-ask.mjs` before it goes to Tim.
 
+- Ask ladder: `canon/ASK-LADDER.md` (applies in full). A stuck agent goes up in
+  order: more context, a stronger model, the YC agent for business calls, then
+  Tim for his own calls only. Every step carries what was tried and why it
+  failed. Check a question for Tim with `node scripts/ask-ladder.mjs lint`.
+
 - Pre-flight: `canon/PREFLIGHT.md` (applies in full). On every ask, before
   acting, run the deterministic pre-flight and put its catches, Tim's steps and
   open questions in your first reply; every miss adds a row and an eval case.
