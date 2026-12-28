@@ -40,7 +40,10 @@ consumer is clean.
    version comment. Dependabot keeps the SHA and the comment current.
 4. A workflow lands Dependabot patch and minor PRs on green. Use the shared
    `JovieInc/ci/.github/workflows/dependabot-auto-merge.yml` (set
-   `arm_auto_merge: true` when the repo has no label-driven queue).
+   `arm_auto_merge: true` when the repo has no label-driven queue, and
+   `runs-on` with self-hosted labels when hosted Actions are unavailable).
+   Arming needs `allow_auto_merge` on and required CI checks on the default
+   branch; the lane fails if it cannot arm.
 5. Put `# hold-target`, `# hold-blocker`, `# hold-evidence`, `# hold-accepted-owner`, `# hold-acceptance`, `# hold-next` and `# hold-review-by` fields immediately above each ignored dependency. Use a colon after each field name. The review date is a UTC date within the existing 60-day horizon. Cite the reproduced failure and the owner's acceptance receipt. Expiry sends the package back to qualification or escalation. If an alternate path exists, identify it with `# hold-replacement` and verify the current target through its operating receipts before counting it as covered. The offline guard cannot establish that a worker or replacement path ran.
 6. The pinned Node major is the current Active LTS major.
 7. A Cloudflare Worker's `compatibility_date` is at most 120 days old.

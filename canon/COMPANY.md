@@ -30,8 +30,8 @@ Pointer line every repo AGENTS.md must contain (checked by `guards/run.mjs`):
 
 Data lives in runtime stores; git holds behaviour. Wins, receipts, proof stats,
 metric and capacity snapshots, evidence, handoff notes and generated daily
-baselines are data: write them to the runtime store (Summer store, gbrain,
-Linear, Ovie DB or the capacity feed) through its API or CLI, never through a
+baselines are data: write them to the runtime store (Summer store, Linear,
+Ovie DB or the capacity feed) through its API or CLI, never through a
 PR. Registries that define behaviour stay in git, and a row changes only when
 the behaviour changes, never as a log. The `data-paths` plugin
 (`guards/plugins/data-paths.mjs`) fails a PR whose diff is only data paths or
@@ -45,12 +45,59 @@ in `canon/data-paths.json` only; label `data-exception` waives one PR.
   Correctness calls ship on green without asking; check an ask with
   `lib/tim-ask.mjs` before it goes to Tim.
 
+- Pre-flight: `canon/PREFLIGHT.md` (applies in full). On every ask, before
+  acting, run the deterministic pre-flight and put its catches, Tim's steps and
+  open questions in your first reply; every miss adds a row and an eval case.
+
 - Handoff: `canon/HANDOFF.md` (applies in full). Open work keeps a `## Handoff v1`
   section on its Linear issue so any agent can resume it.
 
 - Usage budget: `canon/AGENT-BUDGET.md` (applies in full). Budgets and cost per
   shipped outcome, not hard caps; restart from notes past a fraction of your
   context window; wakes carry work. Model, effort and run length stay yours.
+
+- Placement: `canon/PLACEMENT.md` (applies in full). Where a new tool, service,
+  package or repo lives, the new-repo starter checklist, and event-driven by
+  default. Checked by the `placement` guard.
+
+- Open standards: `canon/OPEN-STANDARDS.md` (applies in full). Where 2+ frontier
+  labs back an open standard for agent-facing work (MCP, MCP Apps, Agent Skills,
+  AGENTS.md, A2A, ...), build on it and never ship a protocol that contradicts or
+  supersedes it without a recorded need. Pre-flight: `node scripts/open-standards.mjs check --area <area>`.
+- Spend asks: `canon/SPEND-ASKS.md` (applies in full). Project usage and cost
+  first and run on machines we own until a metric says renting pays; every spend
+  ask to Tim carries projection, budget, our recommendation and value case; a
+  spend class earns autonomy by Tim's thumbs up. Check: `lib/tim-ask.mjs --lint`.
+- Secrets: `canon/SECRETS.md` (applies in full). OIDC where the provider offers
+  it; otherwise an agent pipes the secret CLI to CLI and the value is never shown;
+  untrusted runs get none; Tim only for a sign-in only he can do, named as one
+  step. Check: `lib/tim-ask.mjs --lint`.
+- Flip the switch: `canon/FLIP-THE-SWITCH.md` (applies in full). A change
+  measured better than what runs goes on now and fixes forward; before about 10
+  paying customers, check who the users are before citing user impact, and ship
+  whole instead of phasing. Check: guard `pre-scale-rollout`.
+- Build where the industry accelerates us: `canon/BUILD-WHERE-ACCELERATED.md`
+  (applies in full). Pick dependencies that are maintained and moving, record
+  per-run latency of agent pipeline steps, adopt faster or better tools once
+  benchmarked, never keep one because we already have it, run every agent
+  workstream as an eval/RSI/memory loop, and let dependencies upgrade
+  themselves. Switches are balanced against revenue work by payback: within 4
+  weeks they are scheduled now, slower ones wait behind revenue work, none sits
+  unscored. Work may wait for the next model only after a probe on today's
+  model fails, off the revenue path, on the model-released event. Move fast:
+  anything that runs repeatedly uses the fastest implementation, with up to 20%
+  of build time spent finding a Go or Rust port first. Check: guard
+  `dependency-velocity`.
+- Offer release gate: `canon/OFFER-RELEASE-GATE.md` (applies in full). Build
+  every offer experiment now; hold its public release until the whole flow it
+  depends on passes end-to-end certification by a `certifyBy` date set at the
+  start; a missed date opens a repair job; outreach stays drafts for Tim's yes.
+- Allocation audit: `canon/ALLOCATION-AUDIT.md` (applies in full). The Strategy
+  captain audits where agents, money, Tim's attention, vendors and go-to-market
+  effort go, on events, and outputs at most five ranked calls with evidence.
+- Doctrine loop: `canon/DOCTRINE-LOOP.md` (applies in full). On every new model
+  and every retro batch, one eval-backed change per failure class (generation
+  or constraint), and rules a newer model no longer needs are pruned.
 
 - Models: `canon/MODELS.md` (applies in full). Every model tracks the latest of
   its family: name the family, keep concrete ids in the repo's one model map,

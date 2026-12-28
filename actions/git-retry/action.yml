@@ -1,0 +1,29 @@
+name: Git with transport retry
+description: Run one git command (fetch, or any command that may lazy-fetch from a promisor remote) with the same bounded backoff as merge-group-checkout; exhaustion exits 75 (infra).
+inputs:
+  args:
+    description: Git arguments, one per line (for example fetch, --no-tags, origin, main).
+    required: true
+  stage:
+    description: Short name used in logs and annotations.
+    default: git
+  working-directory:
+    description: Repository directory to run git in.
+    default: .
+  budget-seconds:
+    description: Total time for attempts, including backoff (15–900).
+    default: '480'
+  token:
+    description: Token sent for this command only; never persisted to .git/config, and skipped when the repository already has a persisted extraheader.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GIT_RETRY_ARGS: ${{ inputs.args }}
+        GIT_RETRY_STAGE: ${{ inputs.stage }}
+        GIT_RETRY_BUDGET: ${{ inputs.budget-seconds }}
+        GIT_RETRY_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"

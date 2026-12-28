@@ -115,6 +115,13 @@
       "patterns": [
         "\\b(legal|lawyer|compliance|terms of service|privacy policy|nda|contract)\\b"
       ]
+    },
+    {
+      "id": "proven-switch",
+      "patterns": [
+        "\\b(turn on|turn it on|enable|flip|switch (it )?on|roll (it )?out|cut over|switch to)\\b.{0,60}\\b(measured|benchmarked|verified|proven|faster|cache|typecheck(er)?|winner|better)\\b",
+        "\\b(measured|benchmarked|verified|proven)\\b.{0,60}\\b(turn (it )?on|enable|flip|switch (it )?on|roll (it )?out)\\b"
+      ]
     }
   ]
 }

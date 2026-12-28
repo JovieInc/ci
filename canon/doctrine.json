@@ -1,0 +1,176 @@
+{
+  "schema": "company-doctrine/v1",
+  "rule": "canon/DOCTRINE-LOOP.md",
+  "note": "Rules under the doctrine loop. Each rule names its doc, the side it improves (generation: what agents are given before they write; constraint: what catches a miss), the failure classes it answers, its eval and its guard. scripts/doctrine-loop.mjs validate checks this file; results of eval and prune runs are data and go to the runtime store or the loop issue, never here. A rule's events list says which other events re-run it; onEvent says what the run produces.",
+  "events": [
+    "model-released",
+    "retro-batch",
+    "standard-released",
+    "spend-changed",
+    "gate-changed",
+    "competitor-registered"
+  ],
+  "pruneRule": {
+    "deleteWhenWithoutAtLeast": 0.95,
+    "rewriteMargin": 0.02,
+    "minCases": 8
+  },
+  "rules": [
+    {
+      "id": "placement",
+      "doc": "canon/PLACEMENT.md",
+      "side": "generation",
+      "classes": [
+        "workflow-dependency-skew",
+        "hot-shared-registry",
+        "late-policy-check",
+        "unplaced-tool"
+      ],
+      "eval": "evals/doctrine/placement.json",
+      "decider": "guards/plugins/placement.mjs#decide",
+      "guard": "placement",
+      "owner": "Fleet"
+    },
+    {
+      "id": "item-homes",
+      "doc": "canon/PLACEMENT.md",
+      "side": "generation",
+      "classes": [
+        "duplicate-home",
+        "stale-copy",
+        "dead-source"
+      ],
+      "eval": "evals/doctrine/item-homes.json",
+      "decider": "guards/plugins/item-homes.mjs#decide",
+      "guard": "item-homes",
+      "owner": "Truth"
+    },
+    {
+      "id": "open-standards",
+      "doc": "canon/OPEN-STANDARDS.md",
+      "side": "generation",
+      "classes": [
+        "protocol-divergence"
+      ],
+      "eval": "evals/doctrine/open-standards.json",
+      "decider": "scripts/open-standards.mjs#decide",
+      "owner": "Fleet",
+      "events": [
+        "standard-released"
+      ],
+      "onEvent": "add or update the entry in canon/open-standards.json (labs with evidence), run `node scripts/open-standards.mjs list`, and file a captain=<owner> issue for each interface in that area that now contradicts an adopted standard"
+    },
+    {
+      "id": "allocation-audit",
+      "doc": "canon/ALLOCATION-AUDIT.md",
+      "side": "generation",
+      "classes": [
+        "misallocated-resources",
+        "stale-bet"
+      ],
+      "eval": "evals/doctrine/allocation-audit.json",
+      "decider": "scripts/allocation-audit.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "spend-changed",
+        "gate-changed",
+        "competitor-registered",
+        "standard-released"
+      ],
+      "onEvent": "Strategy captain runs the audit (canon/ALLOCATION-AUDIT.md): at most 5 ranked re-allocation calls with evidence; ship calls go to the owning captain, tim-inbox calls go to Tim's Ovie inbox"
+    },
+    {
+      "id": "spend-ask",
+      "doc": "canon/SPEND-ASKS.md",
+      "side": "generation",
+      "classes": [
+        "spend-ask-unanswered",
+        "rent-before-owned",
+        "spend-autonomy-unearned"
+      ],
+      "eval": "evals/doctrine/spend-ask.json",
+      "decider": "scripts/spend-ask.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "spend-changed"
+      ],
+      "onEvent": "re-check open spend asks against canon/SPEND-ASKS.md and run `node scripts/spend-ask.mjs autonomy` on the spend-card records; for each class with propose: true, send Tim one thumbs up or down card to stop asking on that class"
+    },
+    {
+      "id": "secret-ask",
+      "doc": "canon/SECRETS.md",
+      "side": "generation",
+      "classes": [
+        "secret-ask-cli-settable",
+        "secret-paste-in-chat",
+        "untrusted-consumer-credential",
+        "stored-token-where-oidc"
+      ],
+      "eval": "evals/doctrine/secret-ask.json",
+      "decider": "scripts/secret-ask.mjs#decide",
+      "owner": "Fleet",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "re-check workflows touched by the gate change against canon/SECRETS.md: untrusted runs (Dependabot, fork, merge-group candidates) hold no deploy or read token, and every stored CI token whose provider offers OIDC has a migration on the Fleet board"
+    },
+    {
+      "id": "flip-the-switch",
+      "doc": "canon/FLIP-THE-SWITCH.md",
+      "side": "generation",
+      "classes": [
+        "verified-win-left-off",
+        "pre-scale-phased-rollout",
+        "unchecked-user-impact"
+      ],
+      "eval": "evals/doctrine/flip-the-switch.json",
+      "decider": "scripts/flip-the-switch.mjs#decide",
+      "guard": "pre-scale-rollout",
+      "owner": "Fleet",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "when a metric gate shows a change measured better than what runs, turn it on now; re-check open rollout plans against canon/FLIP-THE-SWITCH.md and the live paying-customer count"
+    },
+    {
+      "id": "build-where-accelerated",
+      "doc": "canon/BUILD-WHERE-ACCELERATED.md",
+      "side": "generation",
+      "classes": [
+        "incumbency-bias",
+        "unvetted-dependency",
+        "unmeasured-pipeline-latency",
+        "tooling-hijacks-revenue",
+        "tooling-starved-in-backlog",
+        "work-parked-for-model",
+        "slow-implementation-shipped"
+      ],
+      "eval": "evals/doctrine/build-where-accelerated.json",
+      "decider": "scripts/dependency-choice.mjs#decide",
+      "guard": "dependency-velocity",
+      "owner": "Fleet",
+      "events": [
+        "standard-released",
+        "gate-changed"
+      ],
+      "onEvent": "when a faster drop-in or native port of a dependency we use is released, or a pipeline step's per-run latency crosses its gate, benchmark the drop-in on our work and rescore every candidate switch by payback (canon/BUILD-WHERE-ACCELERATED.md rule 8): switch cheap or revenue-unblocking ones now, schedule those paying back within 4 weeks, leave slower ones behind revenue work; on model-released, re-probe every item parked for the next model (rule 9) and re-decide any parked through two releases; when a native port of a step we built lands, benchmark it and switch if faster (rule 10)"
+    },
+    {
+      "id": "offer-release-gate",
+      "doc": "canon/OFFER-RELEASE-GATE.md",
+      "side": "generation",
+      "classes": [
+        "offer-released-uncertified",
+        "certification-date-missing",
+        "building-blocked-on-certification"
+      ],
+      "eval": "evals/doctrine/offer-release-gate.json",
+      "decider": "scripts/offer-gate.mjs#decide",
+      "owner": "Strategy",
+      "events": [
+        "gate-changed"
+      ],
+      "onEvent": "when a flow's certification passes or an experiment's certifyBy date passes, run `node scripts/offer-gate.mjs check` on each open offer experiment: release the certified ones (outreach drafts go to Tim), open one repair job per overdue flow"
+    }
+  ]
+}
