@@ -5,30 +5,79 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { report, formatReport, loadBudget, validateSnapshot } from '../lib/agent-budget.mjs';
+import { monthlyDrift, runCost, withinGoalBudget } from '../lib/run-cost.mjs';
+
+test('one window of external usage affects outcomes, shares and daily admission', () => {
+  const externalHits = [{ provider: 'capy', unit: 'overage-machine-hour-4gb', count: 30 }];
+  const r = report({
+    loops: [
+      { id: 'one', costUsd: 10, costUsdStart: 5, externalHits, outcomes: 2 },
+      { id: 'two', costUsd: 2, outcomes: 1 },
+    ],
+  });
+  assert.equal(r.totalSpend, 10);
+  assert.equal(r.loops[0].spendShare, 0.8);
+  assert.equal(r.loops[0].costPerOutcome, 4);
+  assert.equal(withinGoalBudget([runCost(0.5, [])], runCost(0.5, [])), true);
+  assert.equal(withinGoalBudget([runCost(0.5, [])], runCost(0.5, externalHits)), false);
+});
+
+test('unknown prices never look free, mocked calls and test mode do', () => {
+  const hit = { provider: 'acrcloud', unit: 'recognition', count: 3 };
+  const cost = runCost(5, [
+    { ...hit, mocked: true },
+    { provider: 'stripe-test', unit: 'request', count: 1 },
+  ]);
+  assert.equal(cost.totalUsd, 5);
+  assert.equal(cost.items[0].mocked, true);
+  const r = report({ loops: [{ id: 'one', costUsd: 5, outcomes: 2, externalHits: [hit] }] });
+  assert.equal(r.totalSpend, null);
+  assert.equal(r.knownUsd, 5);
+  assert.equal(r.loops[0].costPerOutcome, null);
+  assert.match(formatReport(r), /unknown-price/);
+  assert.equal(withinGoalBudget([], runCost(0, [hit])), false);
+  assert.throws(() => runCost(0, [{ ...hit, count: -1 }]));
+  assert.throws(() => runCost(0, [{ ...hit, mocked: 'false' }]));
+});
+
+test('reconcile matching metered amounts, excluding mocks and inference', () => {
+  const hit = { provider: 'capy', unit: 'overage-machine-hour-4gb', count: 12 };
+  const records = [runCost(10, [hit, { ...hit, mocked: true }])];
+  assert.equal(monthlyDrift(records, { capy: 1 })[0].needsFix, false);
+  assert.equal(monthlyDrift(records, { capy: 0.99 })[0].needsFix, true);
+  assert.equal(monthlyDrift(records, { capy: 0 })[0].needsFix, true);
+  assert.equal(monthlyDrift(records, {})[0].needsFix, null);
+});
 
 const budget = { restartFraction: 0.4, defaultWeeklyShare: 0.3, noopWakeShareFlag: 0.25, budgets: {} };
 
 test('restart threshold is a fraction of each session window, not a fixed count', () => {
-  const r = report({
-    loops: [
-      { id: 'small', costUsd: 10, contextUsed: 210_000, contextWindow: 500_000, outcomes: 1 },
-      { id: 'big', costUsd: 10, contextUsed: 210_000, contextWindow: 1_000_000, outcomes: 1 },
-    ],
-  }, budget);
+  const r = report(
+    {
+      loops: [
+        { id: 'small', costUsd: 10, contextUsed: 210_000, contextWindow: 500_000, outcomes: 1 },
+        { id: 'big', costUsd: 10, contextUsed: 210_000, contextWindow: 1_000_000, outcomes: 1 },
+      ],
+    },
+    budget,
+  );
   const byId = Object.fromEntries(r.loops.map((l) => [l.id, l]));
   assert.ok(byId.small.flags.includes('restart-from-notes'));
   assert.ok(!byId.big.flags.includes('restart-from-notes'));
 });
 
 test('over share: efficient loops keep the budget, the rest get a review', () => {
-  const r = report({
-    loops: [
-      { id: 'efficient', costUsd: 60, outcomes: 6 },
-      { id: 'wasteful', costUsd: 60, outcomes: 1 },
-      { id: 'mid', costUsd: 20, outcomes: 1 },
-      { id: 'small', costUsd: 10, outcomes: 1 },
-    ],
-  }, budget);
+  const r = report(
+    {
+      loops: [
+        { id: 'efficient', costUsd: 60, outcomes: 6 },
+        { id: 'wasteful', costUsd: 60, outcomes: 1 },
+        { id: 'mid', costUsd: 20, outcomes: 1 },
+        { id: 'small', costUsd: 10, outcomes: 1 },
+      ],
+    },
+    budget,
+  );
   const byId = Object.fromEntries(r.loops.map((l) => [l.id, l]));
   assert.ok(byId.efficient.flags.includes('over-share-claimed'));
   assert.ok(byId.wasteful.flags.includes('over-share-review'));
@@ -36,12 +85,15 @@ test('over share: efficient loops keep the budget, the rest get a review', () =>
 });
 
 test('spend covers the window from costUsdStart, and zero outcomes is never efficient', () => {
-  const r = report({
-    loops: [
-      { id: 'idle', costUsd: 500, costUsdStart: 400, outcomes: 0 },
-      { id: 'other', costUsd: 50, costUsdStart: 0, outcomes: 2 },
-    ],
-  }, budget);
+  const r = report(
+    {
+      loops: [
+        { id: 'idle', costUsd: 500, costUsdStart: 400, outcomes: 0 },
+        { id: 'other', costUsd: 50, costUsdStart: 0, outcomes: 2 },
+      ],
+    },
+    budget,
+  );
   const idle = r.loops.find((l) => l.id === 'idle');
   assert.equal(idle.spend, 100);
   assert.equal(idle.costPerOutcome, Infinity);
@@ -55,9 +107,15 @@ test('no-op wakes and missing outcome metrics are flagged', () => {
 });
 
 test('a per-loop budget entry overrides the default share', () => {
-  const r = report({
-    loops: [{ id: 'cert', costUsd: 90, outcomes: 1 }, { id: 'b', costUsd: 10, outcomes: 1 }],
-  }, { ...budget, budgets: { cert: 0.95 } });
+  const r = report(
+    {
+      loops: [
+        { id: 'cert', costUsd: 90, outcomes: 1 },
+        { id: 'b', costUsd: 10, outcomes: 1 },
+      ],
+    },
+    { ...budget, budgets: { cert: 0.95 } },
+  );
   assert.deepEqual(r.loops.find((l) => l.id === 'cert').flags, []);
 });
 
@@ -85,7 +143,13 @@ test('canon json and doc agree', () => {
   for (const key of ['restartFraction', 'defaultWeeklyShare', 'handoffMaxBytes', 'lastTuned', 'budgets']) {
     assert.ok(doc.includes(key), `AGENT-BUDGET.md names ${key}`);
   }
-  for (const flag of ['restart-from-notes', 'over-share-review', 'over-share-claimed', 'noop-wakes', 'no-outcome-metric']) {
+  for (const flag of [
+    'restart-from-notes',
+    'over-share-review',
+    'over-share-claimed',
+    'noop-wakes',
+    'no-outcome-metric',
+  ]) {
     assert.ok(doc.includes(flag), `AGENT-BUDGET.md names ${flag}`);
   }
   const company = readFileSync(new URL('../canon/COMPANY.md', import.meta.url), 'utf8');
@@ -93,6 +157,16 @@ test('canon json and doc agree', () => {
 });
 
 test('formatReport lists loops by spend', () => {
-  const text = formatReport(report({ loops: [{ id: 'a', costUsd: 1 }, { id: 'b', costUsd: 3 }] }, budget));
+  const text = formatReport(
+    report(
+      {
+        loops: [
+          { id: 'a', costUsd: 1 },
+          { id: 'b', costUsd: 3 },
+        ],
+      },
+      budget,
+    ),
+  );
   assert.ok(text.indexOf('- b:') < text.indexOf('- a:'));
 });
