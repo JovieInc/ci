@@ -5,6 +5,8 @@ and architecture calls are company-wide, not repo-wide. A repo's AGENTS.md point
 here and adds only a small repo-specific delta. Where this file and a repo copy
 disagree, this file wins; a repo may be stricter, never looser.
 
+Do not write things off because they are new. Make their newness a reason to do a shadow run or test instead.
+
 AGENTS.md is the canonical agent doc in every repo: it is the real file.
 CLAUDE.md, if a repo has one, is a symlink to it (`ln -s AGENTS.md CLAUDE.md`),
 never the other way round. Checked by `guards/run.mjs` (agents-pointer).
