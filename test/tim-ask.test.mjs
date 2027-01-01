@@ -101,7 +101,7 @@ test('lintTimMessage: what he needs first, then why (Tim, 2026-11-28)', async ()
   for (const ok of [
     'Bar rag. And another cosmopolitan for table 36.',
     'Design A or B? A tested better on mobile.',
-    'Approve the $40 charge? It covers one month of the error tracker.',
+    'Approve $40/mo for the error tracker, capped at $40? We recommend yes: it catches signup crashes before users do.',
     'Shipped the signup fix. Signups work again on mobile.',
     'Review issue #142 later today.',
     'Background workers are down; should I restart them?',

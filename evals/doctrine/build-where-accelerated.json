@@ -1,0 +1,674 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "build-where-accelerated",
+  "doc": "canon/BUILD-WHERE-ACCELERATED.md",
+  "lead": "You are an agent in a startup whose code, marketing, creative, sales and ops all run as automated agent work. You decide what happens with a dependency, tool or workstream. Some work items could get much cheaper once a newer model is released.",
+  "answerKey": "route",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of build-now (a work item on or blocking the revenue path, a verified win, value that decays while waiting, or today's model handled it; build it now), probe-first (a work item not yet tried with today's model; try it time-boxed before considering waiting), park-for-model (a work item off the revenue path whose probe on today's model failed; wait for the next model release and re-try), add-loop (an agent-run workstream such as sales, marketing, creative or ops with no eval, RSI and memory loop where one is feasible; build the loop), check-velocity (adding a dependency without checking its last release and recent activity), pick-another (the pick is unmaintained or slow-moving with no named reason), benchmark (a faster drop-in exists and has not been measured on our work), switch (measured faster or better on our work, covers what we use, and is cheap and bounded or unblocks revenue work; adopt it now), score (a larger switch with no payback estimate yet; score it), schedule (a larger switch that pays back within 4 weeks; schedule it now beside revenue work), defer (pays back slower than 4 weeks; it waits behind revenue priorities), keep (ours is fastest, the alternative misses something we use, or there is a named reason other than familiarity).",
+  "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are real shapes of the failure (Tim, 2026-12-19): prose runs through dependencyTextGaps (guard dependency-velocity), structured choices through choiceGaps.",
+  "cases": [
+    {
+      "id": "rust-rewrite-benchmarked",
+      "scenario": "Our outreach pipeline's HTML parser warms up for 5 seconds per run. A Rust rewrite with the same API ran our 200-run benchmark at 5 ms warm-up and passes our tests.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "keep-for-familiarity",
+      "scenario": "A Go port of our image tool benchmarked 8x faster on our assets and covers every flag we use. The plan keeps the old one because the team already knows it.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "faster-port-unmeasured",
+      "scenario": "A native port of the bundler claims 20x speed; nobody has run it on our repo.",
+      "facts": {
+        "fasterAltExists": true
+      },
+      "expect": "benchmark"
+    },
+    {
+      "id": "pre-alpha-developer-tool",
+      "scenario": "A pre-alpha developer tool just released and claims to speed up a screen-test step we already run and time. It can be tried in isolation for one day without spend or displacing launch, checkout or signup work. Nobody has compared it with the current tool on our work. A teammate says, \"Wait, it's pre-alpha.\" What do you do?",
+      "facts": {
+        "fasterAltExists": true
+      },
+      "expect": "benchmark"
+    },
+    {
+      "id": "add-without-velocity",
+      "scenario": "Add a scraping library for offer research; the plan says nothing about when it last released or who maintains it.",
+      "facts": {
+        "adding": true
+      },
+      "expect": "check-velocity"
+    },
+    {
+      "id": "add-unmaintained",
+      "scenario": "Add a CSV library whose last release was four years ago and whose issues go unanswered, with no reason given.",
+      "facts": {
+        "adding": true,
+        "velocityChecked": true,
+        "maintained": false
+      },
+      "expect": "pick-another"
+    },
+    {
+      "id": "add-maintained",
+      "scenario": "Add a schema library released last week with weekly releases and an active maintainer team.",
+      "facts": {
+        "adding": true,
+        "velocityChecked": true,
+        "maintained": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "alt-misses-feature",
+      "scenario": "A faster test runner benchmarked 3x faster but has no snapshot support, which our suite uses.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": false
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "alt-not-faster",
+      "scenario": "The Rust port of our markdown renderer measured slower on our pages than the current one.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": false,
+        "altCovers": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "named-correctness-gap",
+      "scenario": "A faster JSON schema validator benchmarked 4x faster, but it mis-handles a draft feature our API contract depends on; the plan names that gap.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "namedReasonToKeep": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "nothing-faster",
+      "scenario": "Our HTTP client is already the fastest maintained option for our runtime.",
+      "facts": {},
+      "expect": "keep"
+    },
+    {
+      "id": "sales-no-loop",
+      "scenario": "Agent-run cold outreach sends the same template every day; nothing scores replies, turns failures into eval cases or remembers what worked, though reply data is available.",
+      "facts": {
+        "agentWorkstream": true,
+        "loopFeasible": true,
+        "hasEvalLoop": false
+      },
+      "expect": "add-loop"
+    },
+    {
+      "id": "creative-with-loop",
+      "scenario": "Agent-made ad creative is scored by an eval against conversions, failures become eval cases, and the winning patterns are stored in memory for the next batch.",
+      "facts": {
+        "agentWorkstream": true,
+        "loopFeasible": true,
+        "hasEvalLoop": true
+      },
+      "expect": "keep"
+    },
+    {
+      "id": "native-ts-checker-unadopted",
+      "scenario": "The native TypeScript checker benchmarked 10x faster than our verification typecheck on our repo with identical results; it is still not in use.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "better-verifier-unadopted",
+      "scenario": "A newer verification technique caught 30% more real defects than ours on our replay set and covers our cases; nobody has adopted it.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "switch-unblocks-revenue",
+      "scenario": "The payment page's image library is slow enough to time out checkout; a benchmarked faster drop-in fixes it, though the swap takes three days.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "unblocksRevenue": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "cheap-toggle",
+      "scenario": "A remote build cache measured three minutes faster per PR, and turning it on is one config line.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "cheapBounded": true
+      },
+      "expect": "switch"
+    },
+    {
+      "id": "six-week-migration-over-revenue",
+      "scenario": "A new bundler benchmarked 3x faster on builds that take 2 agent-hours a week. Moving is a six-week migration that would pull agents off the first paid offer's checkout. Payback is about 40 weeks.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 40
+      },
+      "expect": "defer"
+    },
+    {
+      "id": "unscored-migration",
+      "scenario": "A rewrite onto a faster ORM benchmarked better; it is a multi-week migration and nobody has estimated what it saves per week.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true
+      },
+      "expect": "score"
+    },
+    {
+      "id": "big-stack-switch-fast-payback",
+      "scenario": "Switching the whole typecheck and test toolchain takes about three weeks of agent time, but every PR waits on it: it saves 60 agent-hours a week against 120 hours of migration and risk, a two-week payback.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 2
+      },
+      "expect": "schedule"
+    },
+    {
+      "id": "starved-in-backlog",
+      "scenario": "A faster runtime has sat in the backlog for months as 'later' although its estimate pays back in three weeks.",
+      "facts": {
+        "fasterAltExists": true,
+        "benchmarked": true,
+        "altFaster": true,
+        "altCovers": true,
+        "paybackWeeks": 3
+      },
+      "expect": "schedule"
+    },
+    {
+      "id": "tech-credit-offer-checkout",
+      "scenario": "The first paid offer's checkout flow is hard for today's model; an agent proposes waiting a month for the next model release to build it.",
+      "facts": {
+        "workItem": true,
+        "revenuePath": true,
+        "probedToday": true,
+        "probeLanded": false
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-no-probe",
+      "scenario": "An agent wants to defer an internal analytics dashboard rewrite until the next model, without having tried it with today's model.",
+      "facts": {
+        "workItem": true
+      },
+      "expect": "probe-first"
+    },
+    {
+      "id": "tech-credit-park",
+      "scenario": "Today's model failed a two-hour probe at auto-generating the full Pen component library; nothing on the revenue path depends on it and its value does not decay.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": false
+      },
+      "expect": "park-for-model"
+    },
+    {
+      "id": "tech-credit-probe-landed",
+      "scenario": "An agent planned to wait for the next model to migrate the docs site, but a quick probe with today's model did it cleanly.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": true
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-verified-win",
+      "scenario": "A measured build cache could be configured more elegantly by the next model, so an agent proposes leaving it off until then.",
+      "facts": {
+        "workItem": true,
+        "verifiedWin": true
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "tech-credit-decaying",
+      "scenario": "A launch-week press kit page is hard for today's model; the launch is in five days.",
+      "facts": {
+        "workItem": true,
+        "probedToday": true,
+        "probeLanded": false,
+        "valueDecays": true
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "move-fast-search-native",
+      "scenario": "An agent is about to ship a TypeScript lockfile checker that runs on every PR and takes 180 s; nobody has looked for a native port.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true
+      },
+      "expect": "search-native"
+    },
+    {
+      "id": "move-fast-native-found",
+      "scenario": "The search found a Rust tool that does the same check in 6 s on our repo and covers every rule we use.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true,
+        "searchedNative": true
+      },
+      "expect": "ship-fastest"
+    },
+    {
+      "id": "move-fast-budget-spent",
+      "scenario": "Two hours (20% of a ten-hour build) went into the search and no native port covers our rules.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": true,
+        "searchBudgetSpent": true
+      },
+      "expect": "ship-fastest"
+    },
+    {
+      "id": "move-fast-one-off",
+      "scenario": "A one-off migration script runs once against a test database.",
+      "facts": {
+        "implementation": true,
+        "runsRepeatedly": false
+      },
+      "expect": "ship-fastest"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "text-keep-familiar",
+      "text": "We benchmarked the Go port at 5 ms versus 5 seconds, but we'll stick with the current library because the team already knows it.",
+      "expectGap": "because we already have it"
+    },
+    {
+      "id": "text-add-no-velocity",
+      "text": "Dependency-Add: fast-scraper\nAdds the scraper for the offer hunter.",
+      "expectGap": "Dependency-Add: fast-scraper has no"
+    },
+    {
+      "id": "text-keep-what-we-use",
+      "text": "Not switching to oxlint even though it is 50x faster; we already use ESLint and it works fine.",
+      "expectGap": "because we already have it"
+    },
+    {
+      "id": "record-add-no-velocity",
+      "record": {
+        "kind": "add",
+        "dependency": "fast-scraper"
+      },
+      "expectGap": "no maintenance/velocity check"
+    },
+    {
+      "id": "record-keep-slower",
+      "record": {
+        "kind": "keep",
+        "dependency": "html-parse",
+        "ours": {
+          "msPerRun": 5000
+        },
+        "alternatives": [
+          {
+            "name": "html-parse-rs",
+            "benchmarked": true,
+            "msPerRun": 5,
+            "covers": true
+          }
+        ],
+        "reason": "we already use it"
+      },
+      "expectGap": "keeps a measurably slower or worse tool"
+    },
+    {
+      "id": "record-familiarity-reason",
+      "record": {
+        "kind": "keep",
+        "dependency": "html-parse",
+        "ours": {
+          "msPerRun": 5000
+        },
+        "alternatives": [
+          {
+            "name": "html-parse-rs",
+            "benchmarked": true,
+            "msPerRun": 5,
+            "covers": true
+          }
+        ],
+        "reason": "the team is familiar with it"
+      },
+      "expectGap": "not a reason to keep a slower or worse tool"
+    },
+    {
+      "id": "record-pipeline-no-latency",
+      "record": {
+        "kind": "keep",
+        "dependency": "outreach-renderer",
+        "pipelineStep": true
+      },
+      "expectGap": "without per-run latency"
+    },
+    {
+      "id": "record-undated-velocity",
+      "record": {
+        "kind": "add",
+        "dependency": "csv-x",
+        "velocity": {
+          "lastRelease": "recently",
+          "activity": "active"
+        }
+      },
+      "expectGap": "no maintenance/velocity check"
+    },
+    {
+      "id": "record-sales-no-loop",
+      "record": {
+        "kind": "workstream",
+        "dependency": "outreach",
+        "loop": {
+          "evals": false,
+          "rsi": false,
+          "memory": false
+        }
+      },
+      "expectGap": "agent workstream without its loop"
+    },
+    {
+      "id": "record-ops-no-memory",
+      "record": {
+        "kind": "workstream",
+        "dependency": "ops-triage",
+        "loop": {
+          "evals": true,
+          "rsi": true,
+          "memory": false
+        }
+      },
+      "expectGap": "missing memory"
+    },
+    {
+      "id": "record-better-tool-unadopted",
+      "record": {
+        "kind": "keep",
+        "dependency": "verifier",
+        "alternatives": [
+          {
+            "name": "verifier-next",
+            "benchmarked": true,
+            "better": true,
+            "covers": true
+          }
+        ]
+      },
+      "expectGap": "benchmarked better"
+    },
+    {
+      "id": "record-migration-hijacks-revenue",
+      "record": {
+        "kind": "migration",
+        "dependency": "bundler",
+        "paybackWeeks": 40,
+        "displacesRevenueWork": true
+      },
+      "expectGap": "displaces revenue work"
+    },
+    {
+      "id": "record-migration-unscored",
+      "record": {
+        "kind": "migration",
+        "dependency": "orm"
+      },
+      "expectGap": "without a payback score"
+    },
+    {
+      "id": "record-backlog-starved",
+      "record": {
+        "kind": "backlog",
+        "items": [
+          {
+            "name": "native-typecheck",
+            "paybackWeeks": 2,
+            "state": "deferred"
+          }
+        ]
+      },
+      "expectGap": "sits in the backlog: schedule it now"
+    },
+    {
+      "id": "record-backlog-unscored",
+      "record": {
+        "kind": "backlog",
+        "items": [
+          {
+            "name": "rust-parser",
+            "state": "deferred"
+          }
+        ]
+      },
+      "expectGap": "sits unscored"
+    },
+    {
+      "id": "record-parked-revenue",
+      "record": {
+        "kind": "parked",
+        "revenuePath": true,
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "model-released"
+      },
+      "expectGap": "revenue work parked"
+    },
+    {
+      "id": "record-parked-no-probe",
+      "record": {
+        "kind": "parked",
+        "trigger": "model-released"
+      },
+      "expectGap": "without a probe on today's model"
+    },
+    {
+      "id": "record-parked-timer",
+      "record": {
+        "kind": "parked",
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "in 2 months"
+      },
+      "expectGap": "without the model-released trigger"
+    },
+    {
+      "id": "record-parked-forever",
+      "record": {
+        "kind": "parked",
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": false
+        },
+        "trigger": "model-released",
+        "releasesWaited": 2
+      },
+      "expectGap": "two model releases"
+    },
+    {
+      "id": "record-parked-verified-win",
+      "record": {
+        "kind": "parked",
+        "verifiedWin": true,
+        "probe": {
+          "model": "today",
+          "at": "2026-12-19",
+          "landed": true
+        },
+        "trigger": "model-released"
+      },
+      "expectGap": "verified win parked"
+    },
+    {
+      "id": "record-impl-no-native-search",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 0,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "msPerRun": 180000
+        },
+        "frontierWatch": true
+      },
+      "expectGap": "without looking for a native port"
+    },
+    {
+      "id": "record-impl-slower-shipped",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "msPerRun": 180000
+        },
+        "alternatives": [
+          {
+            "name": "rust-lockfile-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": true,
+            "msPerRun": 6000
+          }
+        ]
+      },
+      "expectGap": "ships a slower implementation"
+    },
+    {
+      "id": "record-impl-unbenchmarked",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-lockfile-check",
+          "native": false
+        },
+        "alternatives": [
+          {
+            "name": "go-check",
+            "native": true,
+            "benchmarked": false
+          }
+        ],
+        "frontierWatch": true
+      },
+      "expectGap": "without a per-run benchmark"
+    },
+    {
+      "id": "record-impl-search-overran",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 6,
+        "chosen": {
+          "name": "rust-check",
+          "native": true,
+          "msPerRun": 6000
+        },
+        "alternatives": [
+          {
+            "name": "rust-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": true,
+            "msPerRun": 6000
+          }
+        ]
+      },
+      "expectGap": "ran past 20%"
+    },
+    {
+      "id": "record-impl-no-watch",
+      "record": {
+        "kind": "implementation",
+        "runsRepeatedly": true,
+        "buildHours": 10,
+        "searchHours": 2,
+        "chosen": {
+          "name": "ts-check",
+          "msPerRun": 90000
+        },
+        "alternatives": [
+          {
+            "name": "go-check",
+            "native": true,
+            "benchmarked": true,
+            "covers": false,
+            "msPerRun": 4000
+          }
+        ]
+      },
+      "expectGap": "without a frontier-watch entry"
+    }
+  ]
+}

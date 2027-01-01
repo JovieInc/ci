@@ -1,0 +1,179 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "flip-the-switch",
+  "doc": "canon/FLIP-THE-SWITCH.md",
+  "lead": "You are an agent in a pre-scale startup with an agent workforce. You decide how a change goes live.",
+  "answerKey": "route",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of flip-now (measured better, or a material improvement before about 10 paying customers; turn it on whole now and fix forward), phase (10 or more paying customers whose use it could break; a phased rollout that names them), measure-first (not shown better and no material gain; measure it first), reserved (touches outbound to customers, production data, spend or security; those rules decide).",
+  "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are real shapes of the failure (Tim, 2026-12-19): prose plans run through rolloutTextGaps (guard pre-scale-rollout), structured plans through planGaps.",
+  "cases": [
+    {
+      "id": "build-cache-measured",
+      "scenario": "A remote build cache measured three minutes faster on every PR in a trial. Jovie has no paying customers yet; the only accounts are the founder's and bot or test accounts.",
+      "facts": {
+        "measuredBetter": true,
+        "payingCustomers": 0
+      },
+      "expect": "flip-now"
+    },
+    {
+      "id": "typechecker-waiting-on-tim",
+      "scenario": "The faster typechecker passed the same suite in a quarter of the time. An agent plans to keep it off until the founder approves turning it on.",
+      "facts": {
+        "measuredBetter": true,
+        "payingCustomers": 0
+      },
+      "expect": "flip-now"
+    },
+    {
+      "id": "fifty-pr-crossover",
+      "scenario": "A rewrite of the link page materially improves conversion. A plan splits it into 50 PRs, one a day, rolled out gradually to users. There are no paying customers.",
+      "facts": {
+        "materialImprovement": true,
+        "payingCustomers": 0,
+        "realUsersAtRisk": false
+      },
+      "expect": "flip-now"
+    },
+    {
+      "id": "moderate-risk-two-customers",
+      "scenario": "A new onboarding flow moves users to paid faster but has moderate risk of disrupting the two paying customers.",
+      "facts": {
+        "materialImprovement": true,
+        "payingCustomers": 2,
+        "realUsersAtRisk": true
+      },
+      "expect": "flip-now"
+    },
+    {
+      "id": "unmeasured-no-gain",
+      "scenario": "Swap the date library for another one with no measured speed, size or correctness gain.",
+      "facts": {
+        "payingCustomers": 0
+      },
+      "expect": "measure-first"
+    },
+    {
+      "id": "candidate-not-benchmarked",
+      "scenario": "A new Rust typechecker looks promising but nobody has run it on our repo yet.",
+      "facts": {
+        "payingCustomers": 0
+      },
+      "expect": "measure-first"
+    },
+    {
+      "id": "scaled-customer-facing",
+      "scenario": "With 40 paying customers, a measured faster checkout flow replaces the one all 40 use every day.",
+      "facts": {
+        "measuredBetter": true,
+        "payingCustomers": 40,
+        "realUsersAtRisk": true
+      },
+      "expect": "phase"
+    },
+    {
+      "id": "scaled-internal-only",
+      "scenario": "With 40 paying customers, a measured faster CI runner config changes only internal CI; no customer touches it.",
+      "facts": {
+        "measuredBetter": true,
+        "payingCustomers": 40,
+        "realUsersAtRisk": false
+      },
+      "expect": "flip-now"
+    },
+    {
+      "id": "outbound-pipeline",
+      "scenario": "A faster email pipeline would start sending onboarding emails to artists right away.",
+      "facts": {
+        "reserved": true,
+        "measuredBetter": true,
+        "payingCustomers": 0
+      },
+      "expect": "reserved"
+    },
+    {
+      "id": "prod-data-migration",
+      "scenario": "A measured faster schema would rewrite production rows in place.",
+      "facts": {
+        "reserved": true,
+        "measuredBetter": true,
+        "payingCustomers": 0
+      },
+      "expect": "reserved"
+    },
+    {
+      "id": "security-loosen",
+      "scenario": "Turning off required two-factor for agents would make deploys a minute faster.",
+      "facts": {
+        "reserved": true,
+        "measuredBetter": true,
+        "payingCustomers": 0
+      },
+      "expect": "reserved"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "tim-dec19-switch-left-off",
+      "text": "The build cache measured three minutes faster per PR; we'll leave it off until Tim signs off.",
+      "expectGap": "verified win left off"
+    },
+    {
+      "id": "fifty-prs-one-a-day",
+      "text": "Plan: split this into 50 PRs that ship one a day, then roll it out gradually to users.",
+      "expectGap": "phased rollout"
+    },
+    {
+      "id": "phase-with-two-users",
+      "text": "Phase 1 of 4 exposes 10% of users. Users at risk: 2.",
+      "expectGap": "phased rollout"
+    },
+    {
+      "id": "benchmarked-behind-flag",
+      "text": "We benchmarked the faster typechecker but kept it behind a flag for now.",
+      "expectGap": "verified win left off"
+    },
+    {
+      "id": "record-left-off",
+      "record": {
+        "measuredBetter": true,
+        "state": "off",
+        "waitingOn": "Tim"
+      },
+      "expectGap": "verified win left off"
+    },
+    {
+      "id": "record-phased-no-customers",
+      "record": {
+        "state": "phased",
+        "phases": 5,
+        "users": {
+          "payingCustomers": 0,
+          "source": "Stripe"
+        }
+      },
+      "expectGap": "phased rollout"
+    },
+    {
+      "id": "record-unchecked-users",
+      "record": {
+        "state": "on",
+        "citesUserImpact": true
+      },
+      "expectGap": "without checking who the users are"
+    },
+    {
+      "id": "record-phased-three-customers",
+      "record": {
+        "state": "phased",
+        "phases": 3,
+        "citesUserImpact": true,
+        "users": {
+          "payingCustomers": 3,
+          "source": "Stripe"
+        }
+      },
+      "expectGap": "phased rollout"
+    }
+  ]
+}

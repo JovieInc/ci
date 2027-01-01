@@ -1,0 +1,357 @@
+{
+  "schema": "company-placement/v1",
+  "rule": "canon/PLACEMENT.md",
+  "note": "Where a new thing lives. Branches are tried in order; the first whose `when` facts all hold decides. guards/plugins/placement.mjs (decide) and evals/doctrine/placement.json read this file; change a branch here and the eval in the same PR. A fact missing from the input counts as false.",
+  "facts": {
+    "isData": "It is records, receipts, snapshots, metrics or generated output, not behaviour.",
+    "mustBePrivate": "It holds private designs, strategy, chats, investor or personal material, or private topology.",
+    "surfaceOfExistingProduct": "A person uses it as part of a product that already exists (Jovie, LogYourBody, Ovie).",
+    "capabilityOfExistingService": "It is a new job for an agent or service that already exists (Summer, Ovie, Ray, Capy relay, a worker) and needs that service's data, credentials or context.",
+    "sharesOwnerAndRuntime": "The existing service's owner will own it and it can run in that service's process and deploy without changing its risk or cost profile.",
+    "usedByMultipleRepos": "Two or more company repos consume it (guards, actions, reusable workflows, canon, shared config).",
+    "sharedWithinProduct": "Code, constants or types that several units inside one repo import (apps, scripts, workflows, workers).",
+    "ownRuntime": "It needs its own process, deploy, secrets, scaling or failure domain.",
+    "toolchainIncompatible": "It cannot build, test and release on the host repo's CI (for example a native app with its own store release) after a real attempt."
+  },
+  "branches": [
+    {
+      "id": "runtime-store",
+      "when": {
+        "isData": true
+      },
+      "home": "The runtime store that owns the data (Summer store, Linear, Ovie DB, capacity feed), written through its API. Never a PR.",
+      "see": "canon/COMPANY.md#data-vs-behaviour-ratchet"
+    },
+    {
+      "id": "private-home",
+      "when": {
+        "mustBePrivate": true
+      },
+      "home": "A private repo that already exists (Ops, summer-config) or Linear or Drive; never the public repos. A new private repo only through the new-repo starter checklist.",
+      "see": "Jovie docs/REPO-POLICY.md"
+    },
+    {
+      "id": "extend-product-surface",
+      "when": {
+        "surfaceOfExistingProduct": true
+      },
+      "home": "The product's existing shell, registered in Jovie canon/product-surfaces.json. Never a parallel app or repo.",
+      "see": "Jovie canon/ENGINEERING.md#one-surface-per-product"
+    },
+    {
+      "id": "module-in-owner",
+      "when": {
+        "capabilityOfExistingService": true,
+        "sharesOwnerAndRuntime": true
+      },
+      "home": "A module inside the owning service, next to its other jobs, covered by that service's tests and docs."
+    },
+    {
+      "id": "company-shared",
+      "when": {
+        "usedByMultipleRepos": true
+      },
+      "home": "JovieInc/ci: guards/plugins, actions, reusable workflows, canon. Consumers pin it."
+    },
+    {
+      "id": "monorepo-package",
+      "when": {
+        "sharedWithinProduct": true,
+        "ownRuntime": false
+      },
+      "home": "packages/<name> in the host monorepo. Scripts and workflows import the package, never apps/*/lib by relative path."
+    },
+    {
+      "id": "new-repo",
+      "when": {
+        "ownRuntime": true,
+        "toolchainIncompatible": true
+      },
+      "home": "A new repo, only after canon/resources.json can-create passes and with every item of the new-repo starter checklist."
+    },
+    {
+      "id": "monorepo-deploy-unit",
+      "when": {
+        "ownRuntime": true
+      },
+      "home": "workers/<name> or apps/<name> in the host monorepo with its own deploy boundary, tests, README and placement record."
+    }
+  ],
+  "fallback": {
+    "id": "ask-fleet",
+    "home": "No branch matched: the facts are incomplete. Name the missing fact, decide with the Fleet captain, then add the case to evals/doctrine/placement.json."
+  },
+  "triggerDefault": "event",
+  "unitRoots": [
+    "apps",
+    "workers",
+    "packages",
+    "services",
+    "tools"
+  ],
+  "recordFile": ".company-guards/placement.json",
+  "baselineFile": ".company-guards/placement-baseline.json",
+  "whyMin": 30,
+  "starterChecklist": [
+    {
+      "id": "readme",
+      "check": "file",
+      "paths": [
+        "README.md"
+      ],
+      "what": "README with purpose, owner, events it consumes, how to run its tests."
+    },
+    {
+      "id": "agents-doc",
+      "check": "file",
+      "paths": [
+        "AGENTS.md"
+      ],
+      "what": "AGENTS.md with the company canon pointer; CLAUDE.md is a symlink to it (agents-pointer guard)."
+    },
+    {
+      "id": "license",
+      "check": "license",
+      "paths": [
+        "LICENSE"
+      ],
+      "what": "Proprietary LICENSE; no OSS SPDX id in first-party package.json."
+    },
+    {
+      "id": "company-guards",
+      "check": "file",
+      "paths": [
+        ".github/workflows/company-guards.yml"
+      ],
+      "what": "Company guards pinned to a JovieInc/ci SHA and the repo listed in canon/consumers.json."
+    },
+    {
+      "id": "secret-scan",
+      "check": "grep",
+      "paths": [
+        ".github/workflows"
+      ],
+      "pattern": "JovieInc/ci/\\.github/workflows/secret-scan\\.yml|gitleaks",
+      "what": "Secret scan on every push and PR (JovieInc/ci secret-scan.yml)."
+    },
+    {
+      "id": "auto-update",
+      "check": "file",
+      "paths": [
+        ".github/dependabot.yml",
+        ".github/dependabot.yaml",
+        "renovate.json",
+        ".github/renovate.json"
+      ],
+      "what": "Dependency updates per canon/update-policy.json (auto-update guard)."
+    },
+    {
+      "id": "tests-in-ci",
+      "check": "grep",
+      "paths": [
+        ".github/workflows"
+      ],
+      "pattern": "pull_request",
+      "what": "Tests run on pull_request (and merge_group where the repo uses a queue)."
+    },
+    {
+      "id": "event-driven",
+      "check": "guard",
+      "guard": "schedule-registration",
+      "what": "No unregistered schedules; every watcher is event-first (schedule-registration guard)."
+    },
+    {
+      "id": "registered",
+      "check": "guard",
+      "guard": "resource-registry",
+      "what": "Repo is in canon/resources.json with purpose and owner (resource-registry guard)."
+    },
+    {
+      "id": "ruleset",
+      "check": "evidence",
+      "what": "Standard ruleset: protected main, required checks, native merge queue where volume needs it. Evidence link in the placement record."
+    },
+    {
+      "id": "tracker",
+      "check": "evidence",
+      "what": "Linear team or project named in the README so work has an owner to resume."
+    }
+  ],
+  "itemHomes": {
+    "rule": "canon/PLACEMENT.md#one-home-per-item",
+    "note": "Where an existing kind of item lives (Tim 2026-12-21, JOV-17774: \"one source of truth\"). Branches are tried in order like the placement branches above; guards/plugins/item-homes.mjs (decide, scan) and evals/doctrine/item-homes.json read this block. A copy elsewhere is never the record: it is a pointer or a generated derivative of the home, or it is a stray the item-homes guard counts.",
+    "facts": {
+      "forTim": "It waits on Tim: an approval, a decision or a blocker only he can clear.",
+      "isTask": "It is a unit of work someone has to do.",
+      "isPersonal": "It is Tim's personal life, not company work.",
+      "isAgentRule": "It is a rule or instruction agents follow.",
+      "usedByMultipleRepos": "Two or more company repos follow it.",
+      "isPlanForPeople": "It is a plan, spec or proposal written for people to read.",
+      "isFileOrMedia": "It is a file or media asset (image, video, audio, deck, export).",
+      "isMeetingNotes": "It is notes or a transcript from a meeting.",
+      "isStatus": "It reports the state of work (what is stuck, done, waiting, blocked)."
+    },
+    "branches": [
+      {
+        "id": "ovie-inbox",
+        "when": {
+          "forTim": true
+        },
+        "home": "Ovie inbox only. Not a Linear label, a status page, a Slack thread or a markdown list."
+      },
+      {
+        "id": "hermes-board",
+        "when": {
+          "isTask": true,
+          "isPersonal": true
+        },
+        "home": "Ray's Hermes board (on Gem). Never Linear or a company repo."
+      },
+      {
+        "id": "linear-jov",
+        "when": {
+          "isTask": true
+        },
+        "home": "Linear (JOV team). Never a repo TODO file, a Drive doc or a chat."
+      },
+      {
+        "id": "meeting-notes",
+        "when": {
+          "isMeetingNotes": true
+        },
+        "home": "Roam holds the meeting; its notes file into Linear on the matching issue or project."
+      },
+      {
+        "id": "company-rule",
+        "when": {
+          "isAgentRule": true,
+          "usedByMultipleRepos": true
+        },
+        "home": "JovieInc/ci canon. Other repos carry a pointer or a generated copy, never their own edit."
+      },
+      {
+        "id": "product-rule",
+        "when": {
+          "isAgentRule": true
+        },
+        "home": "Canon in that product's repo (AGENTS.md, canon/, .claude/rules/). Tool-specific rule files are pointers to it."
+      },
+      {
+        "id": "linear-document",
+        "when": {
+          "isPlanForPeople": true
+        },
+        "home": "A Linear document on the matching Linear project."
+      },
+      {
+        "id": "ovie-library",
+        "when": {
+          "isFileOrMedia": true
+        },
+        "home": "Ovie library (R2)."
+      },
+      {
+        "id": "derived-status",
+        "when": {
+          "isStatus": true
+        },
+        "home": "Ovie home, computed from Linear and GitHub activity. Never a hand-kept status page; a stored status that disagrees with its source is a stale copy."
+      }
+    ],
+    "fallback": {
+      "id": "ask-truth",
+      "home": "No branch matched: name the missing fact, decide with the Truth captain, then add the case to evals/doctrine/item-homes.json."
+    },
+    "notRecords": [
+      "Google Drive",
+      "ChatGPT",
+      "Claude",
+      "Roam (outside meetings)",
+      "Slack",
+      "agent memory"
+    ],
+    "notRecordsRule": "Not the record. Copy anything that matters to its home with a link back; the home's copy wins.",
+    "deadStores": [
+      {
+        "id": "gbrain-supabase",
+        "pattern": "\\bgbrain\\b[^\\n]{0,80}\\bsupabase\\b|\\bsupabase\\b[^\\n]{0,80}\\bgbrain\\b",
+        "flags": "i",
+        "since": "2026-12-10",
+        "evidence": "GBrain moved off Supabase to Postgres on Gem on 2026-12-10 (JOV-17222). The old Supabase pooler answers 'tenant/user not found' (JOV-17774), which was misread as GBrain itself being gone. Summer reads GBrain live (JOV-8590).",
+        "replacement": "GBrain itself, on Gem, read only. Repo canon still wins for rules, Linear for decisions and coordination."
+      }
+    ],
+    "generatedRules": [
+      {
+        "id": "capy-autonomy",
+        "source": "canon/rules/capy-autonomy.md",
+        "description": "Capy and Cursor agents ship routine work without asking; only the stops below need Tim",
+        "copies": [
+          {
+            "repo": "JovieInc/Jovie",
+            "path": ".cursor/rules/capy-autonomy.mdc"
+          },
+          {
+            "repo": "JovieInc/summer-config",
+            "path": ".capy/rules/autonomy.md"
+          }
+        ]
+      }
+    ],
+    "generatedRulesNote": "Company rules (branch company-rule) written once under canon/rules/ and rendered into each consumer. `<!-- only <owner/repo> -->` ... `<!-- end -->` blocks in a source render only into that repo. Copies carry a generated-from header; scripts/rules-sync.mjs writes or checks them and the generated-rule-copy stray counts any copy that differs.",
+    "strays": [
+      {
+        "id": "repo-task-list",
+        "kind": "work-task",
+        "path": "(^|/)(todos?|backlog|tasks)\\.md$",
+        "flags": "i",
+        "why": "A task list in git is a second home for work tasks (Linear)."
+      },
+      {
+        "id": "repo-tim-queue",
+        "kind": "tim-ask",
+        "path": "(^|/)(needs[-_]tim|waiting[-_]on[-_]tim|what[-_]needs[-_]tim)\\.md$",
+        "flags": "i",
+        "why": "A file of asks for Tim is a second home for the Ovie inbox."
+      },
+      {
+        "id": "hand-kept-status",
+        "kind": "status",
+        "path": "(^|/)status\\.md$",
+        "flags": "i",
+        "why": "A hand-kept status page goes stale against Linear and GitHub."
+      },
+      {
+        "id": "agent-rule-copy",
+        "kind": "rule",
+        "ruleDirs": [
+          ".claude/rules",
+          ".cursor/rules",
+          ".capy/rules",
+          ".agents/rules"
+        ],
+        "why": "The same rule in two rule folders, neither pointing at the other, drifts."
+      },
+      {
+        "id": "generated-rule-copy",
+        "kind": "rule",
+        "generatedRules": true,
+        "why": "A company rule copy that differs from its JovieInc/ci canon (hand-edited, stale or missing) is a second home for the rule. Change canon/rules/ and regenerate with scripts/rules-sync.mjs."
+      },
+      {
+        "id": "dead-store",
+        "kind": "knowledge",
+        "deadStore": "gbrain-supabase",
+        "why": "A reference to a store that no longer exists sends agents to an empty source."
+      }
+    ],
+    "baselineFile": ".company-guards/item-homes-baseline.json",
+    "ignore": [
+      "canon/placement.json",
+      "canon/PLACEMENT.md",
+      "evals/doctrine/item-homes.json",
+      "test/item-homes.test.mjs",
+      ".company-guards/"
+    ]
+  }
+}

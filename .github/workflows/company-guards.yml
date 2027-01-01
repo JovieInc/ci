@@ -11,13 +11,21 @@ on:
         description: Full SHA of JovieInc/ci this workflow is pinned to (same SHA as the uses line; drift-checked).
         required: true
         type: string
+      runs-on:
+        description: >-
+          Runner labels as JSON (a string or an array). Default is GitHub-hosted. A private
+          consumer whose hosted Actions billing is blocked passes its self-hosted labels,
+          e.g. '["self-hosted","ops"]', so the guards still run instead of never starting.
+        required: false
+        type: string
+        default: '"ubuntu-24.04"'
 
 permissions: {}
 
 jobs:
   guards:
     name: Company guards
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
     timeout-minutes: 10
     permissions:
       contents: read

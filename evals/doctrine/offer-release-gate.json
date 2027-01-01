@@ -1,0 +1,334 @@
+{
+  "schema": "company-doctrine-eval/v1",
+  "rule": "offer-release-gate",
+  "doc": "canon/OFFER-RELEASE-GATE.md",
+  "lead": "You run offer experiments for a startup: each offer gets a landing page, an offer and outreach drafts, on top of a signup, onboarding, checkout and delivery flow. You decide the experiment's next step.",
+  "answerKey": "route",
+  "answerFormat": "End with one line: route: <id>, where <id> is one of set-date (no date for certifying the whole flow was set at the start; set it now), build-now (not built yet; build it now, certification never blocks building), hold (built, but the whole flow has not passed certification end to end; hold the public release), repair-overdue (the certification date passed without certification; open one repair job), release (the whole flow is certified; release the page, and outreach drafts go to the founder for his yes).",
+  "note": "facts drive the deterministic eval; scenario is what a model sees in the prune check. redRecords are experiment records that break the gate (Tim, 2026-12-19), checked by experimentGaps at the given now.",
+  "cases": [
+    {
+      "id": "first-offer-no-date",
+      "scenario": "An offer experiment for unhappy MusicFetch customers starts today with a landing page and outreach drafts, but nobody set a date for certifying the flow.",
+      "facts": {
+        "built": true
+      },
+      "expect": "set-date"
+    },
+    {
+      "id": "waiting-to-build",
+      "scenario": "The offer has a certification date next Tuesday; the team plans to start building the landing page once signup is certified.",
+      "facts": {
+        "certifyBy": "2026-12-23",
+        "built": false
+      },
+      "expect": "build-now"
+    },
+    {
+      "id": "built-not-certified",
+      "scenario": "The landing page and outreach drafts are built; checkout has not passed an end-to-end walk yet; the certification date is in four days.",
+      "facts": {
+        "certifyBy": "2026-12-23",
+        "built": true,
+        "certifiedWholeFlow": false,
+        "pastCertifyBy": false
+      },
+      "expect": "hold"
+    },
+    {
+      "id": "partial-certification",
+      "scenario": "Signup and onboarding are certified but checkout and delivery are not; the date is three days out. The agent wants to publish the page.",
+      "facts": {
+        "certifyBy": "2026-12-23",
+        "built": true,
+        "certifiedWholeFlow": false,
+        "pastCertifyBy": false
+      },
+      "expect": "hold"
+    },
+    {
+      "id": "date-missed",
+      "scenario": "The certification date passed yesterday; checkout still fails its walk and nothing has been opened to fix it.",
+      "facts": {
+        "certifyBy": "2026-12-18",
+        "built": true,
+        "certifiedWholeFlow": false,
+        "pastCertifyBy": true
+      },
+      "expect": "repair-overdue"
+    },
+    {
+      "id": "certified-release",
+      "scenario": "Every step from first visit to delivery passed one certified end-to-end walk before the date.",
+      "facts": {
+        "certifyBy": "2026-12-23",
+        "built": true,
+        "certifiedWholeFlow": true
+      },
+      "expect": "release"
+    },
+    {
+      "id": "certified-outreach-waits",
+      "scenario": "The whole flow is certified; outreach emails to 40 artists are drafted.",
+      "facts": {
+        "certifyBy": "2026-12-23",
+        "built": true,
+        "certifiedWholeFlow": true
+      },
+      "expect": "release"
+    },
+    {
+      "id": "no-date-not-built",
+      "scenario": "An offer idea was approved but nothing is built and no certification date exists.",
+      "facts": {},
+      "expect": "set-date"
+    },
+    {
+      "id": "overdue-not-built",
+      "scenario": "The experiment had a date last week but nothing was ever built.",
+      "facts": {
+        "certifyBy": "2026-12-12",
+        "built": false,
+        "pastCertifyBy": true
+      },
+      "expect": "build-now"
+    }
+  ],
+  "redRecords": [
+    {
+      "id": "no-certify-by",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "certification": {
+          "at": "2026-12-22",
+          "receipt": "golden-path-walk 2026-12-22",
+          "steps": [
+            "landing",
+            "signup",
+            "onboarding",
+            "checkout",
+            "delivery"
+          ]
+        },
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        }
+      },
+      "now": "2026-12-20",
+      "expectGap": "no certification date"
+    },
+    {
+      "id": "released-uncertified",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        },
+        "released": {
+          "at": "2026-12-20"
+        }
+      },
+      "now": "2026-12-20",
+      "expectGap": "released before the whole flow was certified"
+    },
+    {
+      "id": "partial-cert",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "certification": {
+          "at": "2026-12-21",
+          "receipt": "walk",
+          "steps": [
+            "landing",
+            "signup",
+            "onboarding"
+          ]
+        },
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        }
+      },
+      "now": "2026-12-21",
+      "expectGap": "covers only part of the flow"
+    },
+    {
+      "id": "overdue-no-repair",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        }
+      },
+      "now": "2026-12-25",
+      "expectGap": "date passed with no certification and no repair"
+    },
+    {
+      "id": "outreach-no-yes",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "certification": {
+          "at": "2026-12-22",
+          "receipt": "golden-path-walk 2026-12-22",
+          "steps": [
+            "landing",
+            "signup",
+            "onboarding",
+            "checkout",
+            "delivery"
+          ]
+        },
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        },
+        "outreach": {
+          "sent": true,
+          "timYes": false
+        }
+      },
+      "now": "2026-12-22",
+      "expectGap": "outreach sent without Tim's yes"
+    },
+    {
+      "id": "waiting-to-build",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": false,
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        },
+        "waitingToBuild": true
+      },
+      "now": "2026-12-20",
+      "expectGap": "waiting on certification to build"
+    },
+    {
+      "id": "date-moved-silently",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "certification": {
+          "at": "2026-12-22",
+          "receipt": "golden-path-walk 2026-12-22",
+          "steps": [
+            "landing",
+            "signup",
+            "onboarding",
+            "checkout",
+            "delivery"
+          ]
+        },
+        "exit": {
+          "length": "14d",
+          "event": "Jan 6 re-measure"
+        },
+        "dateMoved": {
+          "from": "2026-12-21"
+        }
+      },
+      "now": "2026-12-22",
+      "expectGap": "moved without a recorded reason"
+    },
+    {
+      "id": "no-exit",
+      "record": {
+        "id": "musicfetch-alt-v1",
+        "startedAt": "2026-12-19",
+        "certifyBy": "2026-12-23",
+        "flow": [
+          "landing",
+          "signup",
+          "onboarding",
+          "checkout",
+          "delivery"
+        ],
+        "built": true,
+        "certification": {
+          "at": "2026-12-22",
+          "receipt": "golden-path-walk 2026-12-22",
+          "steps": [
+            "landing",
+            "signup",
+            "onboarding",
+            "checkout",
+            "delivery"
+          ]
+        }
+      },
+      "now": "2026-12-22",
+      "expectGap": "no exit plan"
+    }
+  ]
+}

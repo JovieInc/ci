@@ -31,7 +31,9 @@ check it out."
   what we need; keep the standard one only for a reason you can name. Cite
   what you compared in the PR. A free tier or an existing subscription is
   yours to use; a new paid plan is spend beyond what is already bought, so it
-  goes to Tim as one card while you ship the free or existing option.
+  goes to Tim as one card while you ship the free or existing option. For
+  every dependency, also check it is maintained and moving, measure pipeline
+  latency, and switch to faster drop-ins (`canon/BUILD-WHERE-ACCELERATED.md`).
 - **PRs.** Agents open, mark ready and merge their own PRs on green. Tim never
   reviews, approves or marks a PR ready or done. Red CI on your PR is yours.
 - **Routine GitHub and Linear writes.** PR text, comments, labels, status,
@@ -41,6 +43,9 @@ check it out."
   gates. "Stop asking me to do things you can do."
 - **Waiting.** How long to wait for Tim scales with risk and confidence. Most
   things just ship.
+- **Proven switches** (`proven-switch`). A change measured better than what runs
+  goes on now, whole, and fixes forward; before about 10 paying customers, user
+  impact is no reason for a phased rollout (`canon/FLIP-THE-SWITCH.md`).
 
 ## Product rules agents apply without asking
 
@@ -61,6 +66,8 @@ check it out."
 
 ## Needs Tim (the reserved list)
 
+Before any ask reaches him it goes up `canon/ASK-LADDER.md` (applies in full).
+
 Tim, 2026-11-29: "taste, spending, outbound is my call. the rest is you." Only
 these three go to him, or through Summer to him. Prepare the result first, ask
 once, with screenshots and buttons, and finish everything else meanwhile.
@@ -70,10 +77,13 @@ once, with screenshots and buttons, and finish everything else meanwhile.
 2. **Spending beyond what is already bought**: a new paid service, a plan
    upgrade, a raised cap, overage past a prepaid limit, moving money. Using
    existing subscriptions and prepaid tokens or credits inside their limits is
-   fine without asking.
+   fine without asking. The ask arrives answered (`canon/SPEND-ASKS.md`):
+   projection, budget, our recommendation and the value case, on owned machines
+   first; never "do Y and see what it costs".
 3. **Outbound to real people**: customers, artists, pilots, investors, press,
    public posts, and anything signed or committed to an outside party. Nothing
-   goes out without his yes on the draft.
+   goes out without his yes on the draft. An offer experiment's release also
+   waits for its whole flow to pass certification (`canon/OFFER-RELEASE-GATE.md`).
 
 Anything Tim or canon has put on hold stays on hold.
 
@@ -82,9 +92,13 @@ Anything Tim or canon has put on hold stays on hold.
 Everything else is the agents' call, decided with the frontier-lab test above.
 These keep it safe; none of them is a reason to ask Tim.
 
-- **Secrets and access.** Create, rotate and store them through the
-  provider's CLI and the secret store (Doppler, Vercel), never in chat, PR text
-  or logs. Grant the least access that works.
+- **Secrets and access.** `canon/SECRETS.md` (applies in full). OIDC or
+  workload identity first; otherwise agents set, copy and rotate secrets
+  themselves CLI to CLI (Doppler, `gh secret set`, `vercel env add`) without
+  the value ever being printed, logged, committed or shown to a model, chat,
+  PR or Linear. Untrusted runs (Dependabot, fork PRs) get no credential. Never
+  ask Tim to set or paste a secret an agent can set. Grant the least access
+  that works.
 - **Account security.** Tighten freely; never switch off or loosen 2FA, SSO,
   audit logging or monitoring.
 - **Destructive production data.** Deletes, drops and bulk overwrites go
@@ -103,8 +117,8 @@ this one.
 Tim's rule (2026-11-28), for every agent that messages him: say what you need
 first, then the second thing if there is one, and only then why.
 
-1. **The ask first, in its simplest form.** "Design A or B?" "Approve the $40
-   charge?" One question he can answer in a word or a tap.
+1. **The ask first, in its simplest form.** "Design A or B?" "Approve $40/mo,
+   capped at $40?" One question he can answer in a word or a tap.
 2. **Then the next ask**, if there is one.
 3. **Then why**, in as few words as he needs. He can ask for more.
 4. **Show, don't describe.** An image beats a diagram or video, and either

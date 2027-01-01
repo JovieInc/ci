@@ -1,0 +1,6 @@
+{
+  "strays": [
+    "dead-store:canon/tooling.json",
+    "dead-store:canon/update-policy.json"
+  ]
+}

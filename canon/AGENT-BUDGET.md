@@ -57,6 +57,23 @@ ruled out, and the exact next step with its trigger.
 
 ## Measure
 
+For each completed run, attach `runCost(inferenceUsd, externalHits)` from
+`lib/run-cost.mjs` as `cost` on the existing receipt. Use the run's inference
+delta and one `{provider, unit, count, mocked}` entry per usage group, including
+retries. Never include credentials, URLs or payloads. For a loop snapshot,
+pass the window's hits once as `externalHits` alongside the lifetime inference
+counters. Legacy snapshots without hits retain inference-only accounting.
+
+`canon/api-prices.json` lists marginal USD equivalents, not cash charges.
+Count overage units only where applicable, normalize Capy hours by RAM / 4 GB,
+and treat Resend's bucket rate as a per-email estimate. Unknown prices leave
+`totalUsd` null; `knownUsd` is a lower bound. Check `withinGoalBudget` with
+the current UTC day's receipts and proposed cost before admitting goal work
+under the daily dollar cap. Serialize admissions including outstanding reservations.
+Compare a closed month's records with matching variable ledger charges only
+using `monthlyDrift`; file one fix per provider and month when `needsFix` is
+true. Missing comparable billing data is not evidence of zero drift.
+
 A routine gathers one snapshot per run (session id, title, context used and
 window, lifetime cost, cost at window start, outcomes, wakes, no-op wakes) and
 reports per-loop spend:

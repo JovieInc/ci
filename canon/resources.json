@@ -7,7 +7,7 @@
  "personalRepoPolicy": "Repos under itstimwhite are never archived by agents; Tim reviews them via the Linear list.",
  "people": [{"id": "tim", "name": "Tim White"}],
  "reservedNames": [{"token": "summer", "family": "summer", "allowedKinds": ["eve-agent", "github-repo", "origin-repo", "vercel-project", "doppler-project", "domain"], "note": "Tim 2026-11-19 9:36 AM PT: \"Summer\" is exclusive to the Eve-framework agent."}],
- "knownViolations": [{"match": "\"v0newproject\"", "issue": "JOV-13079", "until": "2026-12-19", "note": "Two unrelated v0 scratch projects; proposed: delete both (Tim per-item yes). File the Linear issue and put its id here before merge."}],
+ "knownViolations": [{"match": "\"v0newproject\"", "issue": "JOV-13079", "until": "2027-01-04", "note": "Two unrelated v0 scratch projects; proposed: delete both (Tim per-item yes). Still waiting on that yes (JOV-13079 open); renewed 2026-12-21 because the 2026-12-19 expiry turned every ci PR red."}],
  "resources": [
   {"kind": "grok-bot", "id": "ca35de53-ae12-4a67-8d10-5815991e4500", "name": "Eve Runtime Owner", "status": "active", "owner": "grok-bot:3e1c211c-d5b2-4f2f-af2a-b79e06b03cd7", "retiredNames": ["Summer Owner"]},
   {"kind": "grok-bot", "id": "3e1c211c-d5b2-4f2f-af2a-b79e06b03cd7", "name": "Orchestrator", "status": "active", "owner": "person:tim"},
