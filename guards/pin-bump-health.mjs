@@ -19,30 +19,39 @@ async function gh(path, token) {
   return r.json();
 }
 
+async function listOpenPulls(owner, repo, token, ghFn) {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const batch = await ghFn(`/repos/${owner}/${repo}/pulls?state=open&per_page=100&page=${page}`, token);
+    if (!Array.isArray(batch) || !batch.length) break;
+    out.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return out;
+}
+
 /**
  * @param {string} ownerRepo - e.g. JovieInc/Jovie
  * @param {object} [opts]
  * @param {string} [opts.token]
  * @param {number} [opts.now]
  */
-export async function evaluateBumpPrHealth(ownerRepo, { token = process.env.GITHUB_TOKEN, now = Date.now() } = {}) {
+export async function evaluateBumpPrHealth(ownerRepo, { token = process.env.GITHUB_TOKEN, now = Date.now(), gh: ghFn = gh } = {}) {
   if (!token) throw new Error('GITHUB_TOKEN required for bump PR health');
   const [owner, repo] = ownerRepo.split('/');
-  const prs = await gh(
-    `/repos/${owner}/${repo}/pulls?state=open&per_page=30&head=${owner}:compounding/ci-pin-`,
-    token,
-  );
-  const bumps = (Array.isArray(prs) ? prs : []).filter((p) => p.head?.ref?.startsWith('compounding/ci-pin-'));
+  // GitHub's `head` query is an exact owner:branch, not a prefix — list then filter.
+  const prs = await listOpenPulls(owner, repo, token, ghFn);
+  const bumps = prs.filter((p) => p.head?.ref?.startsWith('compounding/ci-pin-'));
   if (!bumps.length) {
     return { ok: true, level: 'ok', openBumps: 0 };
   }
 
   for (const pr of bumps) {
-    const rollup = await gh(`/repos/${owner}/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`, token);
+    const rollup = await ghFn(`/repos/${owner}/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`, token);
     const runs = rollup.check_runs ?? [];
     const failing = runs.filter((c) => c.status === 'completed' && c.conclusion === 'failure');
     if (!failing.length) continue;
-    const failedAt = Math.max(...failing.map((c) => Date.parse(c.completed_at ?? 0)).filter(Number.isFinite));
+    const failedAt = Math.max(...failing.map((c) => (c.completed_at ? Date.parse(c.completed_at) : Number.NaN)).filter(Number.isFinite));
     const ageMs = now - failedAt;
     if (Number.isFinite(failedAt) && ageMs > STALE_RED_MS) {
       return {

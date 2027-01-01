@@ -32,10 +32,11 @@ jobs:
       - name: Open a bump PR per consumer
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          REQUESTED_CONSUMER: ${{ github.event.client_payload.consumer }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "jovie-bot app not configured (JOVIE_BOT_APP_ID / JOVIE_BOT_PRIVATE_KEY); skipping"; exit 0; }
           gh auth setup-git
-          for repo in $(node -e 'console.log(require("./canon/consumers.json").repos.join(" "))'); do
+          for repo in $(node scripts/pin-bump-targets.mjs); do
             gh repo clone "JovieInc/$repo" "w-$repo" -- --depth 1 -q || continue
             f="w-$repo/.github/workflows/company-guards.yml"
             [ -f "$f" ] || echo "$repo: company guards not wired"
@@ -49,7 +50,9 @@ jobs:
             git -C "w-$repo" diff --cached --quiet && continue
             git -C "w-$repo" checkout -q -b "compounding/ci-pin-${SHA:0:8}"
             git -C "w-$repo" -c user.name=company-bot -c user.email=bot@jov.ie commit -qm "chore(ci): bump company guards pin to ${SHA:0:8}"
-            git -C "w-$repo" push -q origin HEAD
+            if ! git -C "w-$repo" push -q origin HEAD; then
+              echo "::notice::$repo: bump branch compounding/ci-pin-${SHA:0:8} already exists; continuing remaining consumers"
+            fi
             # Queue admission (JOV-13093): the consumer's certification labels and merge method come from
             # canon/consumers.json "admission" (same mapping as dependabot-auto-merge certification_labels),
             # so an armed auto-merge actually enters the consumer's queue instead of sitting until drift.
@@ -58,7 +61,14 @@ jobs:
             for l in ${labels//,/ }; do gh label create "$l" -R "JovieInc/$repo" 2>/dev/null || true; done
             method="$(node -e 'const a=(require("./canon/consumers.json").admission||{})[process.argv[1]]||{};console.log(a.mergeMethod||"squash")' "$repo")"
             pr="$(gh pr create -R "JovieInc/$repo" --head "compounding/ci-pin-${SHA:0:8}" --label "$labels" \
-              --title "chore(ci): bump company guards pin to ${SHA:0:8}" --body "$(printf 'Automated pin bump from JovieInc/ci@%s. Scaffolds any missing public-app certification stubs (canon/PUBLIC-APP-CERTIFICATION.md).\n\nRefs JOV-13093\n' "$SHA")")"
+              --title "chore(ci): bump company guards pin to ${SHA:0:8}" --body "$(printf 'Automated pin bump from JovieInc/ci@%s. Scaffolds any missing public-app certification stubs (canon/PUBLIC-APP-CERTIFICATION.md).\n\nRefs JOV-13093\n' "$SHA")" || true)"
+            if [ -z "$pr" ]; then
+              pr="$(gh pr view -R "JovieInc/$repo" "compounding/ci-pin-${SHA:0:8}" --json url --jq .url || true)"
+            fi
+            if [ -z "$pr" ]; then
+              echo "::warning::$repo: could not open or find bump PR for ${SHA:0:8}"
+              continue
+            fi
             # The newest pin supersedes every older open bump: an older one can only fail the
             # 72h drift guard once this commit exists, so it would sit red until a human closed it.
             gh pr list -R "JovieInc/$repo" --state open --search "head:compounding/ci-pin-" --json number,headRefName \
