@@ -45,8 +45,10 @@ export async function runConsumerPinDrift({
     }
     console.log(`pin-bump-health: ok (${h.openBumps ?? 0} open bump PR(s))`);
   } catch (e) {
-    console.error(`pin-bump-health could not be evaluated: ${e.message}`);
-    return 2;
+    // Health is additive: a contents-only token or a 403 on /pulls must not fail
+    // every consumer PR. Bad pin and missing pin evidence still fail above.
+    console.warn(`::warning title=Pin bump health::could not evaluate bump PR health — ${e.message}`);
+    return 0;
   }
   return 0;
 }

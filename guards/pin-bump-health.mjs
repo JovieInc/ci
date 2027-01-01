@@ -51,7 +51,7 @@ export async function evaluateBumpPrHealth(ownerRepo, { token = process.env.GITH
     const runs = rollup.check_runs ?? [];
     const failing = runs.filter((c) => c.status === 'completed' && c.conclusion === 'failure');
     if (!failing.length) continue;
-    const failedAt = Math.max(...failing.map((c) => (c.completed_at ? Date.parse(c.completed_at) : Number.NaN)).filter(Number.isFinite));
+    const failedAt = Math.min(...failing.map((c) => (c.completed_at ? Date.parse(c.completed_at) : Number.NaN)).filter(Number.isFinite));
     const ageMs = now - failedAt;
     if (Number.isFinite(failedAt) && ageMs > STALE_RED_MS) {
       return {

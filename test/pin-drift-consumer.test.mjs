@@ -12,8 +12,11 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 test('shared company-guards Pin drift uses consumer gate, not fail-on-warn CLI', () => {
   const yml = read('.github/workflows/company-guards.yml');
+  const job = yml.split('jobs:')[1] ?? '';
   assert.match(yml, /node \.company-ci\/guards\/pin-drift-consumer\.mjs/);
   assert.doesNotMatch(yml, /^\s+run:\s+node \.company-ci\/guards\/drift\.mjs\s*$/m);
+  assert.match(job, /pull-requests:\s*read/);
+  assert.match(job, /checks:\s*read/);
 });
 
 test('consumer pin drift gate: warn is success; stale bump and missing evidence still fail', async () => {
@@ -31,6 +34,11 @@ test('consumer pin drift gate: warn is success; stale bump and missing evidence 
     pinned: SHA, repo: 'JovieInc/Jovie', token: 't',
     verify: async () => { throw new Error('GitHub evidence unavailable'); }, health: okHealth,
   }), 2);
+  assert.equal(await runConsumerPinDrift({
+    pinned: SHA, repo: 'JovieInc/Jovie', token: 't',
+    verify: async () => ({ ok: true, level: 'ok' }),
+    health: async () => { throw new Error('/repos/JovieInc/Jovie/pulls: HTTP 403'); },
+  }), 0);
 });
 
 test('evaluateBumpPrHealth lists open PRs then prefix-filters SHA-suffixed bump branches', async () => {
@@ -66,6 +74,36 @@ test('evaluateBumpPrHealth fails when a bump PR has been red longer than 24h', a
   const r = await evaluateBumpPrHealth('JovieInc/Jovie', { token: 't', now, gh });
   assert.equal(r.ok, false);
   assert.match(r.reason, /#9/);
+});
+
+test('evaluateBumpPrHealth uses the earliest failing check, not the newest', async () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const gh = async (path) => {
+    if (path.includes('/pulls?')) {
+      return [{ number: 4, head: { ref: 'compounding/ci-pin-oldred', sha: 'c'.repeat(40) } }];
+    }
+    return {
+      check_runs: [
+        { status: 'completed', conclusion: 'failure', completed_at: new Date(now - STALE_RED_MS - 6 * 3_600_000).toISOString() },
+        { status: 'completed', conclusion: 'failure', completed_at: new Date(now - 60_000).toISOString() },
+      ],
+    };
+  };
+  const stale = await evaluateBumpPrHealth('JovieInc/Jovie', { token: 't', now, gh });
+  assert.equal(stale.ok, false);
+  const recentGh = async (path) => {
+    if (path.includes('/pulls?')) {
+      return [{ number: 5, head: { ref: 'compounding/ci-pin-fresh', sha: 'd'.repeat(40) } }];
+    }
+    return {
+      check_runs: [
+        { status: 'completed', conclusion: 'failure', completed_at: new Date(now - 60_000).toISOString() },
+        { status: 'completed', conclusion: 'failure', completed_at: new Date(now - 3_600_000).toISOString() },
+      ],
+    };
+  };
+  const fresh = await evaluateBumpPrHealth('JovieInc/Jovie', { token: 't', now, gh: recentGh });
+  assert.equal(fresh.ok, true);
 });
 
 test('alert pin parser accepts workflow input pins and comment pins', () => {
